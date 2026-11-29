@@ -44,23 +44,23 @@ public class IdentityService {
         }
         IdentityRepository.UserCredentials authenticated = credentials.orElseThrow();
         return repository.findActiveUser(authenticated.userId())
-                .map(user -> new SessionPrincipal(user, authenticated.credentialVersion()))
+                .map(user -> new SessionPrincipal(user, authenticated.credentialVersion(), authenticated.passwordChangeRequired()))
                 .orElseThrow(this::invalidCredentials);
     }
 
     @Transactional(readOnly = true)
     public Optional<SessionPrincipal> refresh(UUID userId) {
-        return repository.findActiveCredentialVersion(userId)
-                .flatMap(version -> repository.findActiveUser(userId)
-                        .map(user -> new SessionPrincipal(user, version)));
+        return repository.findActiveCredentialState(userId)
+                .flatMap(state -> repository.findActiveUser(userId)
+                        .map(user -> new SessionPrincipal(user, state.version(), state.passwordChangeRequired())));
     }
 
     @Transactional(readOnly = true)
     public Optional<SessionPrincipal> refresh(SessionPrincipal existing) {
-        return repository.findActiveCredentialVersion(existing.userId())
-                .filter(version -> version == existing.credentialVersion())
-                .flatMap(version -> repository.findActiveUser(existing.userId())
-                        .map(user -> new SessionPrincipal(user, version)));
+        return repository.findActiveCredentialState(existing.userId())
+                .filter(state -> state.version() == existing.credentialVersion())
+                .flatMap(state -> repository.findActiveUser(existing.userId())
+                        .map(user -> new SessionPrincipal(user, state.version(), state.passwordChangeRequired())));
     }
 
     @Transactional

@@ -555,6 +555,211 @@ export interface paths {
          */
         get: operations["listAdminUsers"];
         put?: never;
+        /**
+         * Create a user with a temporary password
+         * @description Requires CHAIN_ADMIN. The new user has no default roles and must change the temporary password.
+         */
+        post: operations["createAdminUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/stores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List stores in active management scope
+         * @description Chain administrators see the entire directory. Regional managers see stores in assigned active regions.
+         */
+        get: operations["listAdminStores"];
+        put?: never;
+        /**
+         * Create an inactive store
+         * @description Requires CHAIN_ADMIN and an active region. Store code is immutable.
+         */
+        post: operations["createAdminStore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/stores/{storeId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update a store profile
+         * @description Regional managers can rename stores in scope. Only CHAIN_ADMIN can move a store.
+         */
+        patch: operations["updateAdminStore"];
+        trace?: never;
+    };
+    "/api/v1/admin/stores/{storeId}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Activate or reopen a store
+         * @description Requires active regional or chain scope, an active region and an active store manager.
+         */
+        post: operations["activateAdminStore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/regions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List regions in active management scope */
+        get: operations["listAdminRegions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update a user display name
+         * @description Requires CHAIN_ADMIN. Username is immutable.
+         */
+        patch: operations["updateAdminUser"];
+        trace?: never;
+    };
+    "/api/v1/admin/users/{userId}/reactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reopen an inactive user account
+         * @description Requires CHAIN_ADMIN. Stored assignments resume and old sessions remain invalid.
+         */
+        post: operations["reactivateAdminUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{userId}/password/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Issue a temporary password for another user
+         * @description Requires CHAIN_ADMIN. Existing sessions are invalidated. The user must change the temporary password.
+         */
+        post: operations["resetAdminUserPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{userId}/global-roles/{role}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Grant or revoke a global role
+         * @description Requires CHAIN_ADMIN. The actor cannot revoke their own CHAIN_ADMIN role.
+         */
+        put: operations["setAdminGlobalRole"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{userId}/region-assignments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List regions assigned to a user
+         * @description Requires CHAIN_ADMIN. Includes revoked assignments.
+         */
+        get: operations["listAdminRegionAssignments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{userId}/region-assignments/{regionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Grant or revoke region management
+         * @description Requires CHAIN_ADMIN. New grants require an active region and an active user.
+         */
+        put: operations["setAdminRegionAssignment"];
         post?: never;
         delete?: never;
         options?: never;
@@ -594,12 +799,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List active stores the actor can manage
-         * @description Requires an active CHAIN_ADMIN or active regional assignment. Returns only
-         *     active stores in active regions within that explicit scope, ordered by
-         *     regionCode, code, id. An authorized actor with no active stores gets [].
-         *     EMPLOYEE, STORE_MANAGER and catalog-only actors cannot manage memberships.
-         *     This endpoint is not Store PWA effective-capability discovery.
+         * List stores the actor can manage
+         * @description Requires an active CHAIN_ADMIN or regional assignment. Returns active
+         *     stores in active regions by default. Membership setup can include inactive
+         *     stores in the same scope. Results are ordered by regionCode, code and id.
          */
         get: operations["listMembershipStores"];
         put?: never;
@@ -619,10 +822,10 @@ export interface paths {
         };
         /**
          * List memberships of one authorized store
-         * @description Authorizes an active store in an active region before returning membership
-         *     data. CHAIN_ADMIN manages all such stores; REGION_MANAGER requires an
-         *     active assignment to the store's region. A valid out-of-scope, inactive
-         *     or unknown store returns 403 without membership data. Rows include active
+         * @description Authorizes a store in an active region before returning membership data. CHAIN_ADMIN manages all such stores; REGION_MANAGER requires an
+         *     active assignment to the store's region. A store outside scope, in an inactive
+         *     region or unknown returns 403 without membership data. Inactive stores need
+         *     includeInactive=true. Rows include active
          *     and revoked memberships, ordered by username, userId. userActive and
          *     membership active are independent; inherited regional/global rights are
          *     not synthetic memberships and are not included.
@@ -675,7 +878,7 @@ export interface paths {
         /**
          * Create, reactivate or change a store membership
          * @description Requires CHAIN_ADMIN or an active REGION_MANAGER assigned to the active
-         *     region containing the active store. Authorize store before disclosing
+         *     active region containing the store. Authorize store before disclosing
          *     user state; out-of-scope, inactive or unknown stores return 403.
          *     Unknown or inactive target users return 404. At most one membership per
          *     user/store exists; an upsert creates, reactivates or changes its role.
@@ -891,6 +1094,8 @@ export interface components {
         SessionResponse: {
             user: components["schemas"]["SessionUser"];
             csrfToken: string;
+            /** @description A restricted temporary-password session only permits session read, password change and logout. */
+            passwordChangeRequired?: boolean;
         };
         SessionUser: {
             /** Format: uuid */
@@ -911,6 +1116,62 @@ export interface components {
             code: string;
             name: string;
             role: components["schemas"]["StoreRole"];
+        };
+        AdminRegion: {
+            /** Format: uuid */
+            id: string;
+            code: string;
+            name: string;
+            active: boolean;
+        };
+        AdminRegionAssignment: {
+            /** Format: uuid */
+            regionId: string;
+            code: string;
+            name: string;
+            regionActive: boolean;
+            active: boolean;
+        };
+        AdminStore: {
+            /** Format: uuid */
+            id: string;
+            code: string;
+            name: string;
+            active: boolean;
+            region: components["schemas"]["AdminRegion"];
+        };
+        AdminStoreCreate: {
+            code: string;
+            name: string;
+            /** Format: uuid */
+            regionId: string;
+            reason: string;
+        };
+        AdminStoreUpdate: {
+            name: string;
+            /** Format: uuid */
+            regionId?: string;
+            reason: string;
+        };
+        AdminUserCreate: {
+            username: string;
+            displayName: string;
+            /** Format: password */
+            temporaryPassword: string;
+            reason: string;
+        };
+        AdminUserUpdate: {
+            displayName: string;
+            reason: string;
+        };
+        AdminUserReset: {
+            /** Format: password */
+            temporaryPassword: string;
+            reason: string;
+        };
+        AdminAccessChange: {
+            active: boolean;
+            reason: string;
         };
         AdminUser: {
             /** Format: uuid */
@@ -1621,6 +1882,10 @@ export interface components {
         IdempotencyKey: string;
         ScheduleIdPath: string;
         CatalogBatchIdPath: string;
+        /** @description Explicitly allow membership setup for a store in the same active regional scope before activation. */
+        IncludeInactiveMembershipStores: boolean;
+        AdminGlobalRolePath: components["schemas"]["GlobalRole"];
+        AdminRegionIdPath: string;
         UserIdPath: string;
     };
     requestBodies: never;
@@ -1673,6 +1938,15 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            /** @description Too many sign-in requests from the same client. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     getSession: {
@@ -2571,6 +2845,381 @@ export interface operations {
             403: components["responses"]["Forbidden"];
         };
     };
+    createAdminUser: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminUserCreate"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUser"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    listAdminStores: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminStore"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createAdminStore: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminStoreCreate"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminStore"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    updateAdminStore: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                /** @description Requested scope; backend rechecks active store/region and effective KPH authority. */
+                storeId: components["parameters"]["StoreIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminStoreUpdate"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminStore"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    activateAdminStore: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                /** @description Requested scope; backend rechecks active store/region and effective KPH authority. */
+                storeId: components["parameters"]["StoreIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MembershipReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminStore"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    listAdminRegions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminRegion"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateAdminUser: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                userId: components["parameters"]["UserIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminUserUpdate"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUser"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    reactivateAdminUser: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                userId: components["parameters"]["UserIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MembershipReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUser"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    resetAdminUserPassword: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                userId: components["parameters"]["UserIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminUserReset"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    setAdminGlobalRole: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                userId: components["parameters"]["UserIdPath"];
+                role: components["parameters"]["AdminGlobalRolePath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminAccessChange"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUser"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    listAdminRegionAssignments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: components["parameters"]["UserIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminRegionAssignment"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    setAdminRegionAssignment: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                userId: components["parameters"]["UserIdPath"];
+                regionId: components["parameters"]["AdminRegionIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminAccessChange"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminRegionAssignment"][];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
     deactivateAdminUser: {
         parameters: {
             query?: never;
@@ -2607,7 +3256,10 @@ export interface operations {
     };
     listMembershipStores: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Explicitly allow membership setup for a store in the same active regional scope before activation. */
+                includeInactive?: components["parameters"]["IncludeInactiveMembershipStores"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -2630,7 +3282,10 @@ export interface operations {
     };
     listStoreMemberships: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Explicitly allow membership setup for a store in the same active regional scope before activation. */
+                includeInactive?: components["parameters"]["IncludeInactiveMembershipStores"];
+            };
             header?: never;
             path: {
                 /** @description Server rechecks active store and region against chain or assigned regional scope. */
@@ -2656,7 +3311,10 @@ export interface operations {
     };
     lookupMembershipUser: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Explicitly allow membership setup for a store in the same active regional scope before activation. */
+                includeInactive?: components["parameters"]["IncludeInactiveMembershipStores"];
+            };
             header: {
                 "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
             };
@@ -2690,7 +3348,10 @@ export interface operations {
     };
     upsertStoreMembership: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Explicitly allow membership setup for a store in the same active regional scope before activation. */
+                includeInactive?: components["parameters"]["IncludeInactiveMembershipStores"];
+            };
             header: {
                 "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
             };
@@ -2726,7 +3387,10 @@ export interface operations {
     };
     revokeStoreMembership: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Explicitly allow membership setup for a store in the same active regional scope before activation. */
+                includeInactive?: components["parameters"]["IncludeInactiveMembershipStores"];
+            };
             header: {
                 "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
             };

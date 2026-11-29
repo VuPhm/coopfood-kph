@@ -274,6 +274,11 @@ class IdentitySecurityHttpTest {
         }
 
         @Bean
+        LoginAttemptLimiter loginAttemptLimiter() {
+            return new LoginAttemptLimiter(Clock.systemUTC());
+        }
+
+        @Bean
         ObjectMapper objectMapper() {
             return JsonMapper.builder()
                     .addMixIn(ProblemDetail.class, ProblemDetailJacksonMixin.class)

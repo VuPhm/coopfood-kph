@@ -51,7 +51,7 @@ class IdentityServiceTest {
                         "CF-DEMO-001",
                         "Nguyễn Kiệm",
                         StoreRole.STORE_MANAGER)));
-        repository.credentials = Optional.of(new IdentityRepository.UserCredentials(USER_ID, "stored-hash", 7L));
+        repository.credentials = Optional.of(new IdentityRepository.UserCredentials(USER_ID, "stored-hash", 7L, false));
         repository.user = Optional.of(sessionUser);
         passwordEncoder.matches = true;
 
@@ -78,7 +78,7 @@ class IdentityServiceTest {
 
     @Test
     void rejectsUserDeactivatedAfterCredentialRead() {
-        repository.credentials = Optional.of(new IdentityRepository.UserCredentials(USER_ID, "stored-hash", 1L));
+        repository.credentials = Optional.of(new IdentityRepository.UserCredentials(USER_ID, "stored-hash", 1L, false));
         repository.user = Optional.empty();
         passwordEncoder.matches = true;
 
@@ -117,7 +117,7 @@ class IdentityServiceTest {
         SessionUser user = sessionUser();
         SessionPrincipal principal = new SessionPrincipal(user, 7L);
         repository.credentials = Optional.of(new IdentityRepository.UserCredentials(
-                USER_ID, "encoded:correct-password", 7L));
+                USER_ID, "encoded:correct-password", 7L, false));
         service = new IdentityService(
                 repository,
                 new PlainPasswordEncoder(),
@@ -137,7 +137,7 @@ class IdentityServiceTest {
     void rejectsAnIncorrectCurrentPasswordWithoutWriting() {
         SessionPrincipal principal = new SessionPrincipal(sessionUser(), 3L);
         repository.credentials = Optional.of(new IdentityRepository.UserCredentials(
-                USER_ID, "encoded:correct-password", 3L));
+                USER_ID, "encoded:correct-password", 3L, false));
         service = new IdentityService(
                 repository,
                 new PlainPasswordEncoder(),

@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -22,30 +23,34 @@ class MembershipAdminController {
     }
 
     @GetMapping("/membership-stores")
-    List<MembershipStoreResponse> stores(Authentication authentication) {
-        return service.listStores(authentication);
+    List<MembershipStoreResponse> stores(Authentication authentication, @RequestParam(defaultValue = "false") boolean includeInactive) {
+        return service.listStores(authentication, includeInactive);
     }
 
     @GetMapping("/stores/{storeId}/memberships")
-    List<StoreMembershipResponse> memberships(@PathVariable UUID storeId, Authentication authentication) {
-        return service.listMemberships(storeId, authentication);
+    List<StoreMembershipResponse> memberships(@PathVariable UUID storeId, Authentication authentication,
+            @RequestParam(defaultValue = "false") boolean includeInactive) {
+        return service.listMemberships(storeId, authentication, includeInactive);
     }
 
     @PostMapping("/stores/{storeId}/membership-user-lookup")
     MembershipLookupUserResponse lookup(@PathVariable UUID storeId,
-            @RequestBody MembershipRequests.Lookup request, Authentication authentication) {
-        return service.lookup(storeId, request, authentication);
+            @RequestBody MembershipRequests.Lookup request, Authentication authentication,
+            @RequestParam(defaultValue = "false") boolean includeInactive) {
+        return service.lookup(storeId, request, authentication, includeInactive);
     }
 
     @PutMapping("/stores/{storeId}/memberships/{userId}")
     StoreMembershipResponse upsert(@PathVariable UUID storeId, @PathVariable UUID userId,
-            @RequestBody MembershipRequests.Upsert request, Authentication authentication) {
-        return service.upsert(storeId, userId, request, authentication);
+            @RequestBody MembershipRequests.Upsert request, Authentication authentication,
+            @RequestParam(defaultValue = "false") boolean includeInactive) {
+        return service.upsert(storeId, userId, request, authentication, includeInactive);
     }
 
     @PostMapping("/stores/{storeId}/memberships/{userId}/revoke")
     StoreMembershipResponse revoke(@PathVariable UUID storeId, @PathVariable UUID userId,
-            @RequestBody MembershipRequests.Revoke request, Authentication authentication) {
-        return service.revoke(storeId, userId, request, authentication);
+            @RequestBody MembershipRequests.Revoke request, Authentication authentication,
+            @RequestParam(defaultValue = "false") boolean includeInactive) {
+        return service.revoke(storeId, userId, request, authentication, includeInactive);
     }
 }

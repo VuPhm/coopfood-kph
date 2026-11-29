@@ -13,6 +13,9 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.authorization.AuthorizationDecision;
+import org.springframework.security.authorization.AuthorizationManager;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -23,6 +26,7 @@ import org.springframework.security.crypto.password.Pbkdf2PasswordEncoder.Secret
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
 import org.springframework.security.web.authentication.session.ChangeSessionIdAuthenticationStrategy;
 import org.springframework.security.web.authentication.session.SessionAuthenticationStrategy;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
@@ -35,6 +39,7 @@ import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
 
 import vn.coopfood.kph.identity.IdentityService;
 import vn.coopfood.kph.identity.PrincipalRefreshFilter;
+import vn.coopfood.kph.identity.SessionPrincipal;
 
 @Configuration(proxyBeanMethods = false)
 public class SecurityConfiguration {
@@ -74,6 +79,14 @@ public class SecurityConfiguration {
             SecurityContextRepository securityContextRepository,
             CsrfTokenRepository csrfTokenRepository,
             ObjectMapper objectMapper) throws Exception {
+        AuthorizationManager<RequestAuthorizationContext> businessAccess = (supplier, request) -> {
+            var authentication = supplier.get();
+            return new AuthorizationDecision(authentication != null
+                    && authentication.isAuthenticated()
+                    && !(authentication instanceof AnonymousAuthenticationToken)
+                    && !(authentication.getPrincipal() instanceof SessionPrincipal principal
+                            && principal.passwordChangeRequired()));
+        };
         return http
                 .securityContext(context -> context.securityContextRepository(securityContextRepository))
                 .csrf(csrf -> csrf
@@ -83,30 +96,35 @@ public class SecurityConfiguration {
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/login").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/auth/session", "/api/v1/stores", "/api/v1/kph/stores").authenticated()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/stores/*/date-reports", "/api/v1/stores/*/date-reports/**").authenticated()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/stores/*/date-reports").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/auth/session").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/stores", "/api/v1/kph/stores").access(businessAccess)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/stores/*/date-reports", "/api/v1/stores/*/date-reports/**").access(businessAccess)
+                        .requestMatchers(HttpMethod.POST, "/api/v1/stores/*/date-reports").access(businessAccess)
                         .requestMatchers(HttpMethod.GET, "/api/v1/date/stores", "/api/v1/stores/*/date-lots",
-                                "/api/v1/stores/*/date-lots/*", "/api/v1/stores/*/date-sku-suggestions").authenticated()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/stores/*/date-lots").authenticated()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/stores/*/date-lots/*/kph").authenticated()
-                        .requestMatchers(HttpMethod.PUT, "/api/v1/stores/*/date-lots/*/reminder").authenticated()
-                        .requestMatchers(HttpMethod.PATCH, "/api/v1/stores/*/date-lots/*").authenticated()
+                                "/api/v1/stores/*/date-lots/*", "/api/v1/stores/*/date-sku-suggestions").access(businessAccess)
+                        .requestMatchers(HttpMethod.POST, "/api/v1/stores/*/date-lots").access(businessAccess)
+                        .requestMatchers(HttpMethod.POST, "/api/v1/stores/*/date-lots/*/kph").access(businessAccess)
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/stores/*/date-lots/*/reminder").access(businessAccess)
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/stores/*/date-lots/*").access(businessAccess)
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/password/change").authenticated()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/catalog/barcodes/*").authenticated()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/stores/*/kph", "/api/v1/stores/*/kph/*/photos/*").authenticated()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/stores/*/kph", "/api/v1/stores/*/kph/exports").authenticated()
-                        .requestMatchers(HttpMethod.PUT, "/api/v1/stores/*/kph/*/approval").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/catalog/barcodes/*").access(businessAccess)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/stores/*/kph", "/api/v1/stores/*/kph/*/photos/*").access(businessAccess)
+                        .requestMatchers(HttpMethod.POST, "/api/v1/stores/*/kph", "/api/v1/stores/*/kph/exports").access(businessAccess)
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/stores/*/kph/*/approval").access(businessAccess)
                         .requestMatchers(HttpMethod.GET, "/api/v1/admin/membership-stores",
-                                "/api/v1/admin/stores/*/memberships").authenticated()
+                                "/api/v1/admin/stores/*/memberships").access(businessAccess)
                         .requestMatchers(HttpMethod.POST, "/api/v1/admin/stores/*/membership-user-lookup",
-                                "/api/v1/admin/stores/*/memberships/*/revoke").authenticated()
-                        .requestMatchers(HttpMethod.PUT, "/api/v1/admin/stores/*/memberships/*").authenticated()
+                                "/api/v1/admin/stores/*/memberships/*/revoke").access(businessAccess)
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/admin/stores/*/memberships/*").access(businessAccess)
                         .requestMatchers(HttpMethod.GET, "/api/v1/admin/kph",
-                                "/api/v1/admin/kph/stores/*/records/*/photos/*").authenticated()
-                        .requestMatchers("/api/v1/admin/users/**").authenticated()
-                        .requestMatchers("/api/v1/admin/lifecycle/**").authenticated()
-                        .requestMatchers("/api/v1/admin/catalog/imports/**").authenticated()
+                                "/api/v1/admin/kph/stores/*/records/*/photos/*").access(businessAccess)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/admin/stores", "/api/v1/admin/regions").access(businessAccess)
+                        .requestMatchers(HttpMethod.POST, "/api/v1/admin/stores",
+                                "/api/v1/admin/stores/*/activate").access(businessAccess)
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/admin/stores/*").access(businessAccess)
+                        .requestMatchers("/api/v1/admin/users/**").access(businessAccess)
+                        .requestMatchers("/api/v1/admin/lifecycle/**").access(businessAccess)
+                        .requestMatchers("/api/v1/admin/catalog/imports/**").access(businessAccess)
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/logout").authenticated()
                         .anyRequest().denyAll())
                 .exceptionHandling(exceptions -> exceptions

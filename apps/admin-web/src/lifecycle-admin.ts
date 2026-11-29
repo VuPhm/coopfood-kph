@@ -8,6 +8,16 @@ export type CatalogImportBatch = components["schemas"]["CatalogImportBatch"];
 export type CatalogImportDetail = components["schemas"]["CatalogImportDetail"];
 export type CatalogImportUploadResponse = components["schemas"]["CatalogImportUploadResponse"];
 export type AdminUser = components["schemas"]["AdminUser"];
+export type AdminStore = components["schemas"]["AdminStore"];
+export type AdminRegion = components["schemas"]["AdminRegion"];
+export type AdminRegionAssignment = components["schemas"]["AdminRegionAssignment"];
+export type AdminStoreCreate = components["schemas"]["AdminStoreCreate"];
+export type AdminStoreUpdate = components["schemas"]["AdminStoreUpdate"];
+export type AdminUserCreate = components["schemas"]["AdminUserCreate"];
+export type AdminUserUpdate = components["schemas"]["AdminUserUpdate"];
+export type AdminUserReset = components["schemas"]["AdminUserReset"];
+export type AdminAccessChange = components["schemas"]["AdminAccessChange"];
+export type AdminGlobalRole = components["schemas"]["GlobalRole"];
 
 export type ChainKphQuery = NonNullable<operations["listChainKphRecords"]["parameters"]["query"]>;
 export type ChainKphPage = components["schemas"]["ChainKphRecordPage"];
@@ -50,13 +60,25 @@ export type LifecycleAdminGateway = {
   listCatalogImports(signal?: AbortSignal): Promise<CatalogImportBatch[]>;
   getCatalogImport(id: string, offset?: number, signal?: AbortSignal): Promise<CatalogImportDetail>;
   uploadCatalogImport(file: File): Promise<CatalogImportUploadResponse>;
-  listMembershipStores(signal?: AbortSignal): Promise<MembershipStore[]>;
+  listMembershipStores(signal?: AbortSignal, includeInactive?: boolean): Promise<MembershipStore[]>;
   listStoreMemberships(storeId: string, signal?: AbortSignal): Promise<StoreMembership[]>;
   lookupMembershipUser(storeId: string, username: string): Promise<MembershipUser>;
   upsertMembership(storeId: string, userId: string, role: MembershipRole, reason: string): Promise<StoreMembership>;
   revokeMembership(storeId: string, userId: string, reason: string): Promise<StoreMembership>;
   listUsers(signal?: AbortSignal): Promise<AdminUser[]>;
   deactivateUser(id: string, reason: string): Promise<AdminUser>;
+  listAdminStores(signal?: AbortSignal): Promise<AdminStore[]>;
+  listAdminRegions(signal?: AbortSignal): Promise<AdminRegion[]>;
+  createAdminStore(body: AdminStoreCreate): Promise<AdminStore>;
+  updateAdminStore(storeId: string, body: AdminStoreUpdate): Promise<AdminStore>;
+  activateAdminStore(storeId: string, reason: string): Promise<AdminStore>;
+  createAdminUser(body: AdminUserCreate): Promise<AdminUser>;
+  updateAdminUser(userId: string, body: AdminUserUpdate): Promise<AdminUser>;
+  reactivateAdminUser(userId: string, reason: string): Promise<AdminUser>;
+  resetAdminUserPassword(userId: string, body: AdminUserReset): Promise<void>;
+  setAdminGlobalRole(userId: string, role: AdminGlobalRole, body: AdminAccessChange): Promise<AdminUser>;
+  listAdminRegionAssignments(userId: string, signal?: AbortSignal): Promise<AdminRegionAssignment[]>;
+  setAdminRegionAssignment(userId: string, regionId: string, body: AdminAccessChange): Promise<AdminRegionAssignment[]>;
 };
 
 export function createLifecycleAdminGateway(
@@ -185,15 +207,17 @@ export function createLifecycleAdminGateway(
     return response.data;
   }
 
-  async function listMembershipStores(signal?: AbortSignal) {
-    const response = await client.GET("/api/v1/admin/membership-stores", signal ? { signal } : {});
+  async function listMembershipStores(signal?: AbortSignal, includeInactive = false) {
+    const response = await client.GET("/api/v1/admin/membership-stores", {
+      params: { query: { includeInactive } }, ...(signal ? { signal } : {}),
+    });
     if (response.error || !response.data) throw apiError(response, "Không thể tải cửa hàng được quản lý.");
     return response.data;
   }
 
   async function listStoreMemberships(storeId: string, signal?: AbortSignal) {
     const response = await client.GET("/api/v1/admin/stores/{storeId}/memberships", {
-      params: { path: { storeId } }, ...(signal ? { signal } : {}),
+      params: { query: { includeInactive: true }, path: { storeId } }, ...(signal ? { signal } : {}),
     });
     if (response.error || !response.data) throw apiError(response, "Không thể tải quyền cửa hàng.");
     return response.data;
@@ -201,7 +225,7 @@ export function createLifecycleAdminGateway(
 
   async function lookupMembershipUser(storeId: string, username: string) {
     const response = await client.POST("/api/v1/admin/stores/{storeId}/membership-user-lookup", {
-      params: { path: { storeId }, header: { "X-CSRF-TOKEN": csrfToken } }, body: { username },
+      params: { query: { includeInactive: true }, path: { storeId }, header: { "X-CSRF-TOKEN": csrfToken } }, body: { username },
     });
     if (response.error || !response.data) throw apiError(response, "Không thể tìm tài khoản.");
     return response.data;
@@ -209,7 +233,7 @@ export function createLifecycleAdminGateway(
 
   async function upsertMembership(storeId: string, userId: string, role: MembershipRole, reason: string) {
     const response = await client.PUT("/api/v1/admin/stores/{storeId}/memberships/{userId}", {
-      params: { path: { storeId, userId }, header: { "X-CSRF-TOKEN": csrfToken } }, body: { role, reason },
+      params: { query: { includeInactive: true }, path: { storeId, userId }, header: { "X-CSRF-TOKEN": csrfToken } }, body: { role, reason },
     });
     if (response.error || !response.data) throw apiError(response, "Không thể lưu quyền cửa hàng.");
     return response.data;
@@ -217,7 +241,7 @@ export function createLifecycleAdminGateway(
 
   async function revokeMembership(storeId: string, userId: string, reason: string) {
     const response = await client.POST("/api/v1/admin/stores/{storeId}/memberships/{userId}/revoke", {
-      params: { path: { storeId, userId }, header: { "X-CSRF-TOKEN": csrfToken } }, body: { reason },
+      params: { query: { includeInactive: true }, path: { storeId, userId }, header: { "X-CSRF-TOKEN": csrfToken } }, body: { reason },
     });
     if (response.error || !response.data) throw apiError(response, "Không thể thu hồi quyền cửa hàng.");
     return response.data;
@@ -238,11 +262,88 @@ export function createLifecycleAdminGateway(
     return response.data;
   }
 
+  function csrf() { return { "X-CSRF-TOKEN": csrfToken }; }
+
+  function read<T>(result: { data?: T; error?: unknown; response: Response }, fallback: string): T {
+    if (result.error || result.data === undefined) throw apiError(result, fallback);
+    return result.data;
+  }
+
+  async function listAdminStores(signal?: AbortSignal) {
+    return read(await client.GET("/api/v1/admin/stores", signal ? { signal } : {}), "Không thể tải danh sách cửa hàng.");
+  }
+
+  async function listAdminRegions(signal?: AbortSignal) {
+    return read(await client.GET("/api/v1/admin/regions", signal ? { signal } : {}), "Không thể tải danh sách vùng.");
+  }
+
+  async function createAdminStore(body: AdminStoreCreate) {
+    return read(await client.POST("/api/v1/admin/stores", { params: { header: csrf() }, body }),
+      "Không thể tạo cửa hàng.");
+  }
+
+  async function updateAdminStore(storeId: string, body: AdminStoreUpdate) {
+    return read(await client.PATCH("/api/v1/admin/stores/{storeId}", {
+      params: { path: { storeId }, header: csrf() }, body,
+    }), "Không thể sửa cửa hàng.");
+  }
+
+  async function activateAdminStore(storeId: string, reason: string) {
+    return read(await client.POST("/api/v1/admin/stores/{storeId}/activate", {
+      params: { path: { storeId }, header: csrf() }, body: { reason },
+    }), "Không thể kích hoạt cửa hàng.");
+  }
+
+  async function createAdminUser(body: AdminUserCreate) {
+    return read(await client.POST("/api/v1/admin/users", { params: { header: csrf() }, body }),
+      "Không thể tạo tài khoản.");
+  }
+
+  async function updateAdminUser(userId: string, body: AdminUserUpdate) {
+    return read(await client.PATCH("/api/v1/admin/users/{userId}", {
+      params: { path: { userId }, header: csrf() }, body,
+    }), "Không thể sửa tài khoản.");
+  }
+
+  async function reactivateAdminUser(userId: string, reason: string) {
+    return read(await client.POST("/api/v1/admin/users/{userId}/reactivate", {
+      params: { path: { userId }, header: csrf() }, body: { reason },
+    }), "Không thể mở lại tài khoản.");
+  }
+
+  async function resetAdminUserPassword(userId: string, body: AdminUserReset) {
+    const result = await client.POST("/api/v1/admin/users/{userId}/password/reset", {
+      params: { path: { userId }, header: csrf() }, body,
+    });
+    if (!result.response.ok) throw apiError(result, "Không thể cấp lại mật khẩu tạm.");
+  }
+
+  async function setAdminGlobalRole(userId: string, role: AdminGlobalRole, body: AdminAccessChange) {
+    return read(await client.PUT("/api/v1/admin/users/{userId}/global-roles/{role}", {
+      params: { path: { userId, role }, header: csrf() }, body,
+    }), "Không thể lưu quyền toàn chuỗi.");
+  }
+
+  async function listAdminRegionAssignments(userId: string, signal?: AbortSignal) {
+    return read(await client.GET("/api/v1/admin/users/{userId}/region-assignments", {
+      params: { path: { userId } }, ...(signal ? { signal } : {}),
+    }), "Không thể tải quyền theo vùng.");
+  }
+
+  async function setAdminRegionAssignment(userId: string, regionId: string, body: AdminAccessChange) {
+    return read(await client.PUT("/api/v1/admin/users/{userId}/region-assignments/{regionId}", {
+      params: { path: { userId, regionId }, header: csrf() }, body,
+    }), "Không thể lưu quyền theo vùng.");
+  }
+
   return {
     getSession, login, logout, changePassword,
     listTargets, listSchedules, createSchedule, reschedule, cancel, execute,
     listCatalogImports, getCatalogImport, uploadCatalogImport,
     listUsers, deactivateUser, listChainKphRecords,
+    listAdminStores, listAdminRegions, createAdminStore, updateAdminStore, activateAdminStore,
+    createAdminUser, updateAdminUser, reactivateAdminUser, resetAdminUserPassword,
+    setAdminGlobalRole, listAdminRegionAssignments, setAdminRegionAssignment,
     listMembershipStores, listStoreMemberships, lookupMembershipUser, upsertMembership, revokeMembership,
   };
 }
@@ -254,6 +355,15 @@ function apiError(
   const problem = response.error as { code?: string; detail?: string } | undefined;
   const messages: Record<string, string> = {
     AUTHENTICATION_REQUIRED: "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
+    LOGIN_RATE_LIMITED: "Đăng nhập quá nhiều lần. Hãy đợi rồi thử lại.",
+    ADMIN_USERNAME_INVALID: "Tên đăng nhập gồm 3–64 ký tự chữ Latin, số, dấu chấm, gạch ngang hoặc gạch dưới.",
+    ADMIN_USERNAME_TAKEN: "Tên đăng nhập đã được sử dụng.",
+    ADMIN_DISPLAY_NAME_INVALID: "Tên hiển thị phải có từ 1 đến 120 ký tự.",
+    ADMIN_STORE_CODE_TAKEN: "Mã cửa hàng đã được sử dụng.",
+    ADMIN_STORE_SCOPE_DENIED: "Cửa hàng nằm ngoài phạm vi quản trị của bạn.",
+    ADMIN_REGION_INACTIVE: "Vùng đang ngừng hoạt động.",
+    ADMIN_REASON_INVALID: "Hãy nhập lý do từ 1 đến 500 ký tự.",
+    ADMIN_SELF_ROLE_REVOKE_FORBIDDEN: "Bạn không thể thu hồi quyền quản trị chuỗi của chính mình.",
     INVALID_CREDENTIALS: "Tên đăng nhập hoặc mật khẩu không đúng.",
     CURRENT_PASSWORD_INVALID: "Mật khẩu hiện tại không đúng.",
     PASSWORD_LENGTH_INVALID: "Mật khẩu mới phải dài từ 15 đến 64 ký tự Unicode.",

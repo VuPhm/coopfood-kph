@@ -50,7 +50,7 @@ function StoreOnlineSession({ gateway }: { gateway: StoreSessionGateway }) {
     queryKey: ["store-session"],
     queryFn: async ({ signal }) => {
       const session = await gateway.getSession(signal);
-      const stores = await gateway.listStoreAccess(signal);
+      const stores = session.passwordChangeRequired ? [] : await gateway.listStoreAccess(signal);
       return { session, stores };
     },
     retry: false,
@@ -108,6 +108,16 @@ function StoreOnlineSession({ gateway }: { gateway: StoreSessionGateway }) {
   const { session, stores } = scope.data;
   const store = selectedStore;
   const passwordDialog = <ChangePasswordDialog key={session.user.id} open={passwordOpen && !scope.isFetching} onOpenChange={setPasswordOpen} onSubmit={gateway.changePassword} onChanged={() => { setPasswordOpen(false); setSelectedId(undefined); setMessage("Mật khẩu đã đổi. Hãy đăng nhập lại bằng mật khẩu mới."); void client.resetQueries({ queryKey: ["store-session"] }); }} />;
+  if (session.passwordChangeRequired) return <main className="store-online-state">
+    <h1>Đổi mật khẩu tạm</h1>
+    <p>Đổi mật khẩu để tiếp tục sử dụng tài khoản.</p>
+    <div className="store-online-actions">
+      <Button onClick={() => setPasswordOpen(true)}>Đổi mật khẩu</Button>
+      <Button variant="secondary" disabled={busy} onClick={() => void logout()}>Đăng xuất</Button>
+    </div>
+    {message && <p role="alert">{message}</p>}
+    {passwordDialog}
+  </main>;
   const actions = <>{store && <section className="online-capabilities"><h3>Quyền hàng không phù hợp</h3><ul>{([['VIEW', 'Xem phiếu'], ['CREATE', 'Tạo phiếu'], ['REVIEW', 'Duyệt phiếu'], ['EXPORT', 'Xuất phiếu']] as const).filter(([key]) => store.capabilities.includes(key)).map(([key, label]) => <li key={key}>{label}</li>)}</ul></section>}<div className="store-online-actions">{store && <Button variant="ghost" disabled={busy} onClick={() => { setAccountOpen(false); setSelectedId(undefined); void scope.refetch(); }}>Đổi cửa hàng</Button>}<Button variant="ghost" disabled={busy} onClick={() => { setAccountOpen(false); setPasswordOpen(true); }}>Đổi mật khẩu</Button><Button variant="ghost" disabled={busy} onClick={() => { setAccountOpen(false); void logout(); }}>Đăng xuất</Button></div></>;
   if (!store) return <main aria-busy={scope.isFetching} className="store-online-state store-chooser">
     <h1>Chọn cửa hàng</h1><p>{session.user.displayName}</p>

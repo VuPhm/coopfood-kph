@@ -19,7 +19,6 @@ tags:
   - name: DATE
   - name: Admin identity
   - name: Admin membership
-    description: ADMIN03 backend and Admin Web implemented; owner acceptance is pending.
   - name: Admin lifecycle
   - name: Admin catalog
 security:
@@ -62,6 +61,12 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '429':
+          description: Too many sign-in requests from the same client.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
 
   /api/v1/auth/session:
     get:
@@ -75,6 +80,11 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SessionResponse'
+              examples:
+                normal:
+                  externalValue: ../fixtures/api/session.json
+                restricted:
+                  externalValue: ../fixtures/api/admin04-restricted-session.json
         '401':
           $ref: '#/components/responses/Unauthorized'
 
@@ -1225,6 +1235,401 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
+    post:
+      tags: [Admin identity]
+      operationId: createAdminUser
+      summary: Create a user with a temporary password
+      description: Requires CHAIN_ADMIN. The new user has no default roles and must change the temporary password.
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminUserCreate'
+            examples:
+              synthetic:
+                externalValue: ../fixtures/api/admin04-user-create.json
+      responses:
+        '201':
+          description: Operation completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUser'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+  /api/v1/admin/stores:
+    get:
+      tags: [Admin lifecycle]
+      operationId: listAdminStores
+      summary: List stores in active management scope
+      description: Chain administrators see the entire directory. Regional managers see stores in assigned active regions.
+      responses:
+        '200':
+          description: Operation completed.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminStore'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [Admin lifecycle]
+      operationId: createAdminStore
+      summary: Create an inactive store
+      description: Requires CHAIN_ADMIN and an active region. Store code is immutable.
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminStoreCreate'
+            examples:
+              synthetic:
+                externalValue: ../fixtures/api/admin04-store-create.json
+      responses:
+        '201':
+          description: Operation completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminStore'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+  /api/v1/admin/stores/{storeId}:
+    patch:
+      tags: [Admin lifecycle]
+      operationId: updateAdminStore
+      summary: Update a store profile
+      description: Regional managers can rename stores in scope. Only CHAIN_ADMIN can move a store.
+      parameters:
+        - $ref: '#/components/parameters/StoreIdPath'
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminStoreUpdate'
+            examples:
+              synthetic:
+                externalValue: ../fixtures/api/admin04-store-update.json
+      responses:
+        '200':
+          description: Operation completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminStore'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+  /api/v1/admin/stores/{storeId}/activate:
+    post:
+      tags: [Admin lifecycle]
+      operationId: activateAdminStore
+      summary: Activate or reopen a store
+      description: Requires active regional or chain scope, an active region and an active store manager.
+      parameters:
+        - $ref: '#/components/parameters/StoreIdPath'
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MembershipReasonRequest'
+      responses:
+        '200':
+          description: Operation completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminStore'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+  /api/v1/admin/regions:
+    get:
+      tags: [Admin lifecycle]
+      operationId: listAdminRegions
+      summary: List regions in active management scope
+      responses:
+        '200':
+          description: Operation completed.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminRegion'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/admin/users/{userId}:
+    patch:
+      tags: [Admin identity]
+      operationId: updateAdminUser
+      summary: Update a user display name
+      description: Requires CHAIN_ADMIN. Username is immutable.
+      parameters:
+        - $ref: '#/components/parameters/UserIdPath'
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminUserUpdate'
+            examples:
+              synthetic:
+                externalValue: ../fixtures/api/admin04-user-update.json
+      responses:
+        '200':
+          description: Operation completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUser'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+  /api/v1/admin/users/{userId}/reactivate:
+    post:
+      tags: [Admin identity]
+      operationId: reactivateAdminUser
+      summary: Reopen an inactive user account
+      description: Requires CHAIN_ADMIN. Stored assignments resume and old sessions remain invalid.
+      parameters:
+        - $ref: '#/components/parameters/UserIdPath'
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MembershipReasonRequest'
+      responses:
+        '200':
+          description: Operation completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUser'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+  /api/v1/admin/users/{userId}/password/reset:
+    post:
+      tags: [Admin identity]
+      operationId: resetAdminUserPassword
+      summary: Issue a temporary password for another user
+      description: Requires CHAIN_ADMIN. Existing sessions are invalidated. The user must change the temporary password.
+      parameters:
+        - $ref: '#/components/parameters/UserIdPath'
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminUserReset'
+            examples:
+              synthetic:
+                externalValue: ../fixtures/api/admin04-user-reset.json
+      responses:
+        '204':
+          description: Operation completed.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+  /api/v1/admin/users/{userId}/global-roles/{role}:
+    put:
+      tags: [Admin identity]
+      operationId: setAdminGlobalRole
+      summary: Grant or revoke a global role
+      description: Requires CHAIN_ADMIN. The actor cannot revoke their own CHAIN_ADMIN role.
+      parameters:
+        - $ref: '#/components/parameters/UserIdPath'
+        - $ref: '#/components/parameters/AdminGlobalRolePath'
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminAccessChange'
+            examples:
+              synthetic:
+                externalValue: ../fixtures/api/admin04-access-change.json
+      responses:
+        '200':
+          description: Operation completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUser'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+  /api/v1/admin/users/{userId}/region-assignments:
+    get:
+      tags: [Admin identity]
+      operationId: listAdminRegionAssignments
+      summary: List regions assigned to a user
+      description: Requires CHAIN_ADMIN. Includes revoked assignments.
+      parameters:
+        - $ref: '#/components/parameters/UserIdPath'
+      responses:
+        '200':
+          description: Operation completed.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminRegionAssignment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/admin/users/{userId}/region-assignments/{regionId}:
+    put:
+      tags: [Admin identity]
+      operationId: setAdminRegionAssignment
+      summary: Grant or revoke region management
+      description: Requires CHAIN_ADMIN. New grants require an active region and an active user.
+      parameters:
+        - $ref: '#/components/parameters/UserIdPath'
+        - $ref: '#/components/parameters/AdminRegionIdPath'
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminAccessChange'
+      responses:
+        '200':
+          description: Operation completed.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminRegionAssignment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
   /api/v1/admin/users/{userId}/deactivate:
     post:
       tags: [Admin identity]
@@ -1270,13 +1675,13 @@ paths:
       tags: [Admin membership]
       x-implementation-status: implemented
       operationId: listMembershipStores
-      summary: List active stores the actor can manage
+      summary: List stores the actor can manage
       description: |
-        Requires an active CHAIN_ADMIN or active regional assignment. Returns only
-        active stores in active regions within that explicit scope, ordered by
-        regionCode, code, id. An authorized actor with no active stores gets [].
-        EMPLOYEE, STORE_MANAGER and catalog-only actors cannot manage memberships.
-        This endpoint is not Store PWA effective-capability discovery.
+        Requires an active CHAIN_ADMIN or regional assignment. Returns active
+        stores in active regions by default. Membership setup can include inactive
+        stores in the same scope. Results are ordered by regionCode, code and id.
+      parameters:
+        - $ref: '#/components/parameters/IncludeInactiveMembershipStores'
       responses:
         '200':
           description: Authorized result.
@@ -1303,15 +1708,16 @@ paths:
       operationId: listStoreMemberships
       summary: List memberships of one authorized store
       description: |
-        Authorizes an active store in an active region before returning membership
-        data. CHAIN_ADMIN manages all such stores; REGION_MANAGER requires an
-        active assignment to the store's region. A valid out-of-scope, inactive
-        or unknown store returns 403 without membership data. Rows include active
+        Authorizes a store in an active region before returning membership data. CHAIN_ADMIN manages all such stores; REGION_MANAGER requires an
+        active assignment to the store's region. A store outside scope, in an inactive
+        region or unknown returns 403 without membership data. Inactive stores need
+        includeInactive=true. Rows include active
         and revoked memberships, ordered by username, userId. userActive and
         membership active are independent; inherited regional/global rights are
         not synthetic memberships and are not included.
       parameters:
         - $ref: '#/components/parameters/MembershipStoreIdPath'
+        - $ref: '#/components/parameters/IncludeInactiveMembershipStores'
       responses:
         '200':
           description: Authorized result.
@@ -1349,6 +1755,7 @@ paths:
         not create a membership or an audit mutation. /admin/users stays chain-only.
       parameters:
         - $ref: '#/components/parameters/MembershipStoreIdPath'
+        - $ref: '#/components/parameters/IncludeInactiveMembershipStores'
         - $ref: '#/components/parameters/CsrfHeader'
       requestBody:
         required: true
@@ -1388,7 +1795,7 @@ paths:
       summary: Create, reactivate or change a store membership
       description: |
         Requires CHAIN_ADMIN or an active REGION_MANAGER assigned to the active
-        region containing the active store. Authorize store before disclosing
+        active region containing the store. Authorize store before disclosing
         user state; out-of-scope, inactive or unknown stores return 403.
         Unknown or inactive target users return 404. At most one membership per
         user/store exists; an upsert creates, reactivates or changes its role.
@@ -1403,6 +1810,7 @@ paths:
         chain/region permissions remain effective. Never create synthetic roles.
       parameters:
         - $ref: '#/components/parameters/MembershipStoreIdPath'
+        - $ref: '#/components/parameters/IncludeInactiveMembershipStores'
         - $ref: '#/components/parameters/UserIdPath'
         - $ref: '#/components/parameters/CsrfHeader'
       requestBody:
@@ -1455,6 +1863,7 @@ paths:
         membership's authority; valid inherited chain/region rights still apply.
       parameters:
         - $ref: '#/components/parameters/MembershipStoreIdPath'
+        - $ref: '#/components/parameters/IncludeInactiveMembershipStores'
         - $ref: '#/components/parameters/UserIdPath'
         - $ref: '#/components/parameters/CsrfHeader'
       requestBody:
@@ -1839,6 +2248,24 @@ components:
       schema:
         type: string
         format: uuid
+    IncludeInactiveMembershipStores:
+      name: includeInactive
+      in: query
+      description: Explicitly allow membership setup for a store in the same active regional scope before activation.
+      schema: { type: boolean, default: false }
+
+    AdminGlobalRolePath:
+      name: role
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/GlobalRole'
+    AdminRegionIdPath:
+      name: regionId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
     UserIdPath:
       name: userId
       in: path
@@ -1983,6 +2410,9 @@ components:
           $ref: '#/components/schemas/SessionUser'
         csrfToken:
           type: string
+        passwordChangeRequired:
+          type: boolean
+          description: A restricted temporary-password session only permits session read, password change and logout.
 
     SessionUser:
       type: object
@@ -2029,6 +2459,92 @@ components:
           type: string
         role:
           $ref: '#/components/schemas/StoreRole'
+
+    AdminRegion:
+      type: object
+      additionalProperties: false
+      required: [id, code, name, active]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+        active: { type: boolean }
+
+    AdminRegionAssignment:
+      type: object
+      additionalProperties: false
+      required: [regionId, code, name, regionActive, active]
+      properties:
+        regionId: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+        regionActive: { type: boolean }
+        active: { type: boolean }
+
+    AdminStore:
+      type: object
+      additionalProperties: false
+      required: [id, code, name, active, region]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+        active: { type: boolean }
+        region:
+          $ref: '#/components/schemas/AdminRegion'
+
+    AdminStoreCreate:
+      type: object
+      additionalProperties: false
+      required: [code, name, regionId, reason]
+      properties:
+        code: { type: string, minLength: 1, maxLength: 32 }
+        name: { type: string, minLength: 1, maxLength: 160 }
+        regionId: { type: string, format: uuid }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+
+    AdminStoreUpdate:
+      type: object
+      additionalProperties: false
+      required: [name, reason]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 160 }
+        regionId: { type: string, format: uuid }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+
+    AdminUserCreate:
+      type: object
+      additionalProperties: false
+      required: [username, displayName, temporaryPassword, reason]
+      properties:
+        username: { type: string, minLength: 3, maxLength: 64 }
+        displayName: { type: string, minLength: 1, maxLength: 120 }
+        temporaryPassword: { type: string, format: password, minLength: 15, maxLength: 64, writeOnly: true }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+
+    AdminUserUpdate:
+      type: object
+      additionalProperties: false
+      required: [displayName, reason]
+      properties:
+        displayName: { type: string, minLength: 1, maxLength: 120 }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+
+    AdminUserReset:
+      type: object
+      additionalProperties: false
+      required: [temporaryPassword, reason]
+      properties:
+        temporaryPassword: { type: string, format: password, minLength: 15, maxLength: 64, writeOnly: true }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+
+    AdminAccessChange:
+      type: object
+      additionalProperties: false
+      required: [active, reason]
+      properties:
+        active: { type: boolean }
+        reason: { type: string, minLength: 1, maxLength: 500 }
 
     AdminUser:
       type: object

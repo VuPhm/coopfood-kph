@@ -27,6 +27,9 @@ class IdentityRepository {
     private static final Field<String> DISPLAY_NAME = field(name("u", "display_name"), String.class);
     private static final Field<Long> CREDENTIAL_VERSION = field(name("u", "credential_version"), Long.class);
 
+    private static final Field<Boolean> PASSWORD_CHANGE_REQUIRED =
+            field(name("u", "password_change_required"), Boolean.class);
+
     private final DSLContext database;
 
     IdentityRepository(DSLContext database) {
@@ -34,27 +37,29 @@ class IdentityRepository {
     }
 
     Optional<UserCredentials> findActiveCredentials(String username) {
-        return database.select(USER_ID, PASSWORD_HASH, CREDENTIAL_VERSION)
+        return database.select(USER_ID, PASSWORD_HASH, CREDENTIAL_VERSION, PASSWORD_CHANGE_REQUIRED)
                 .from(table(name("app_users")).as("u"))
                 .where(USERNAME.eq(username).and(field(name("u", "active"), Boolean.class).isTrue()))
                 .fetchOptional(record -> new UserCredentials(
-                        record.get(USER_ID), record.get(PASSWORD_HASH), record.get(CREDENTIAL_VERSION)));
+                        record.get(USER_ID), record.get(PASSWORD_HASH), record.get(CREDENTIAL_VERSION),
+                        record.get(PASSWORD_CHANGE_REQUIRED)));
     }
 
     Optional<UserCredentials> lockActiveCredentials(UUID userId) {
-        return database.select(USER_ID, PASSWORD_HASH, CREDENTIAL_VERSION)
+        return database.select(USER_ID, PASSWORD_HASH, CREDENTIAL_VERSION, PASSWORD_CHANGE_REQUIRED)
                 .from(table(name("app_users")).as("u"))
                 .where(USER_ID.eq(userId).and(field(name("u", "active"), Boolean.class).isTrue()))
                 .forUpdate()
                 .fetchOptional(record -> new UserCredentials(
-                        record.get(USER_ID), record.get(PASSWORD_HASH), record.get(CREDENTIAL_VERSION)));
+                        record.get(USER_ID), record.get(PASSWORD_HASH), record.get(CREDENTIAL_VERSION),
+                        record.get(PASSWORD_CHANGE_REQUIRED)));
     }
 
-    Optional<Long> findActiveCredentialVersion(UUID userId) {
-        return database.select(CREDENTIAL_VERSION)
+    Optional<CredentialState> findActiveCredentialState(UUID userId) {
+        return database.select(CREDENTIAL_VERSION, PASSWORD_CHANGE_REQUIRED)
                 .from(table(name("app_users")).as("u"))
                 .where(USER_ID.eq(userId).and(field(name("u", "active"), Boolean.class).isTrue()))
-                .fetchOptional(CREDENTIAL_VERSION);
+                .fetchOptional(row -> new CredentialState(row.value1(), row.value2()));
     }
 
     void updatePassword(
@@ -65,7 +70,7 @@ class IdentityRepository {
             Instant now) {
         int updated = database.execute("""
                 UPDATE app_users
-                SET password_hash = ?, credential_version = ?, updated_at = ?
+                SET password_hash = ?, credential_version = ?, password_change_required = FALSE, updated_at = ?
                 WHERE id = ? AND active = TRUE AND credential_version = ?
                 """, passwordHash, nextVersion, Timestamp.from(now), userId, expectedVersion);
         if (updated != 1) {
@@ -160,6 +165,83 @@ class IdentityRepository {
         return users.values().stream().map(AdminUserBuilder::response).toList();
     }
 
+    boolean createUser(UUID userId, String username, String displayName, String hash, Instant now) {
+        return database.execute("""
+                INSERT INTO app_users (
+                    id, username, display_name, password_hash, active, password_change_required, created_at, updated_at)
+                VALUES (?, ?, ?, ?, TRUE, TRUE, ?, ?)
+                ON CONFLICT (username) DO NOTHING
+                """, userId, username, displayName, hash, Timestamp.from(now), Timestamp.from(now)) == 1;
+    }
+
+    void updateDisplayName(UUID userId, String displayName, Instant now) {
+        database.execute("UPDATE app_users SET display_name = ?, updated_at = ? WHERE id = ?",
+                displayName, Timestamp.from(now), userId);
+    }
+
+    void reactivateUser(UUID userId, Instant now) {
+        database.execute("UPDATE app_users SET active = TRUE, updated_at = ? WHERE id = ?",
+                Timestamp.from(now), userId);
+    }
+
+    void resetPassword(UUID userId, String hash, Instant now) {
+        database.execute("""
+                UPDATE app_users
+                   SET password_hash = ?, password_change_required = TRUE,
+                       credential_version = credential_version + 1, updated_at = ?
+                 WHERE id = ?
+                """, hash, Timestamp.from(now), userId);
+    }
+
+    boolean setGlobalRole(UUID userId, GlobalRole role, boolean active) {
+        if (active) {
+            return database.execute("INSERT INTO user_roles (user_id, role) VALUES (?, ?) ON CONFLICT DO NOTHING",
+                    userId, role.name()) == 1;
+        }
+        return database.execute("DELETE FROM user_roles WHERE user_id = ? AND role = ?", userId, role.name()) == 1;
+    }
+
+    List<AdminRegionAssignmentResponse> listRegionAssignments(UUID userId) {
+        return database.fetch("""
+                SELECT r.id, r.region_code, r.region_name, r.active AS region_active, a.active
+                FROM user_region_assignments a JOIN regions r ON r.id = a.region_id
+                WHERE a.user_id = ? ORDER BY r.region_code, r.id
+                """, userId).map(row -> new AdminRegionAssignmentResponse(
+                        row.get("id", UUID.class), row.get("region_code", String.class), row.get("region_name", String.class),
+                        row.get("region_active", Boolean.class), row.get("active", Boolean.class)));
+    }
+
+    Optional<Boolean> lockRegionActive(UUID regionId) {
+        return database.fetchOptional("SELECT active FROM regions WHERE id = ? FOR SHARE", regionId)
+                .map(row -> row.get("active", Boolean.class));
+    }
+
+    boolean setRegionAssignment(UUID userId, UUID regionId, boolean active, Instant now) {
+        if (active) {
+            return database.execute("""
+                    INSERT INTO user_region_assignments (user_id, region_id, active, created_at, updated_at)
+                    VALUES (?, ?, TRUE, ?, ?)
+                    ON CONFLICT (user_id, region_id) DO UPDATE SET active = TRUE, updated_at = EXCLUDED.updated_at
+                    WHERE NOT user_region_assignments.active
+                    """, userId, regionId, Timestamp.from(now), Timestamp.from(now)) == 1;
+        }
+        return database.execute("""
+                UPDATE user_region_assignments SET active = FALSE, updated_at = ?
+                WHERE user_id = ? AND region_id = ? AND active
+                """, Timestamp.from(now), userId, regionId) == 1;
+    }
+
+    void auditUser(UUID actorId, UUID targetId, String action, String reason, String field,
+            String role, UUID regionId, Boolean previousActive, Boolean newActive, Instant now) {
+        database.execute("""
+                INSERT INTO audit_events (id, actor_user_id, action, target_type, target_id, metadata, occurred_at)
+                VALUES (?, ?, ?, 'USER', ?, jsonb_strip_nulls(jsonb_build_object(
+                    'reason', CAST(? AS text), 'field', CAST(? AS text), 'role', CAST(? AS text),
+                    'regionId', CAST(? AS text), 'previousActive', CAST(? AS boolean), 'newActive', CAST(? AS boolean))), ?)
+                """, UUID.randomUUID(), actorId, action, targetId, reason, field, role,
+                regionId == null ? null : regionId.toString(), previousActive, newActive, Timestamp.from(now));
+    }
+
     List<UUID> lockActiveChainAdminIds() {
         return database.fetch("""
                 SELECT u.id
@@ -181,23 +263,21 @@ class IdentityRepository {
                         row.get("id", UUID.class),
                         row.get("username", String.class),
                         row.get("display_name", String.class),
-                Boolean.TRUE.equals(row.get("active", Boolean.class))));
+                        Boolean.TRUE.equals(row.get("active", Boolean.class))));
     }
 
-    List<UUID> lockActiveStoresManagedBy(UUID userId) {
+    List<ManagedStore> lockStoresManagedBy(UUID userId) {
         return database.fetch("""
-                SELECT s.id
+                SELECT s.id, s.active
                 FROM stores s
-                JOIN regions r ON r.id = s.region_id AND r.active
                 JOIN store_memberships sm
                   ON sm.store_id = s.id
                  AND sm.user_id = ?
                  AND sm.active
                  AND sm.role = 'STORE_MANAGER'
-                WHERE s.active
                 ORDER BY s.id
                 FOR UPDATE OF s, sm
-                """, userId).getValues("id", UUID.class);
+                """, userId).map(row -> new ManagedStore(row.get("id", UUID.class), row.get("active", Boolean.class)));
     }
 
     // Caller owns the store row lock. Do not lock other manager users here:
@@ -218,12 +298,13 @@ class IdentityRepository {
         return listAdminUsers().stream()
                 .filter(user -> user.id().equals(userId))
                 .findFirst()
-                .orElseThrow();
+                .orElseThrow(() -> new IdentityAdminException(org.springframework.http.HttpStatus.NOT_FOUND,
+                        "ADMIN_USER_NOT_FOUND", "The user does not exist."));
     }
 
     int deactivateUser(UUID userId, java.time.Instant now) {
         return database.execute(
-                "UPDATE app_users SET active = FALSE, updated_at = ? WHERE id = ? AND active",
+                "UPDATE app_users SET active = FALSE, credential_version = credential_version + 1, updated_at = ? WHERE id = ? AND active",
                 java.sql.Timestamp.from(now), userId);
     }
 
@@ -258,6 +339,12 @@ class IdentityRepository {
     record TargetUser(UUID id, String username, String displayName, boolean active) {
     }
 
-    record UserCredentials(UUID userId, String passwordHash, long credentialVersion) {
+    record ManagedStore(UUID id, boolean active) {
+    }
+
+    record CredentialState(long version, boolean passwordChangeRequired) {
+    }
+
+    record UserCredentials(UUID userId, String passwordHash, long credentialVersion, boolean passwordChangeRequired) {
     }
 }

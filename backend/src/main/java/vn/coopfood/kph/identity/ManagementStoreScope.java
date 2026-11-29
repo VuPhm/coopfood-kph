@@ -52,13 +52,21 @@ public class ManagementStoreScope {
                             WHERE a.user_id = ? AND a.region_id = r.id AND a.active))
             """;
 
-    List<MembershipStoreResponse> listStores(UUID actorId) {
-        return database.fetch(STORE_PROJECTION + " ORDER BY r.region_code, s.store_code, s.id",
+    private static final String MEMBERSHIP_PROJECTION = STORE_PROJECTION.replace("s.active AND r.active", "r.active");
+
+    List<MembershipStoreResponse> listStores(UUID actorId, boolean includeInactive) {
+        String projection = includeInactive ? MEMBERSHIP_PROJECTION : STORE_PROJECTION;
+        return database.fetch(projection + " ORDER BY r.region_code, s.store_code, s.id",
                 actorId, actorId).map(this::store);
     }
 
     public Optional<MembershipStoreResponse> findStore(UUID actorId, UUID storeId) {
         return database.fetchOptional(STORE_PROJECTION + " AND s.id = ?", actorId, actorId, storeId)
+                .map(this::store);
+    }
+
+    Optional<MembershipStoreResponse> findMembershipStore(UUID actorId, UUID storeId) {
+        return database.fetchOptional(MEMBERSHIP_PROJECTION + " AND s.id = ?", actorId, actorId, storeId)
                 .map(this::store);
     }
 

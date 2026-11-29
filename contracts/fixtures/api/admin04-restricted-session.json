@@ -1,0 +1,11 @@
+{
+  "user": {
+    "id": "71000000-0000-4000-8000-000000000007",
+    "username": "admin04.sample",
+    "displayName": "Nhân viên mẫu",
+    "globalRoles": [],
+    "stores": []
+  },
+  "csrfToken": "synthetic-token",
+  "passwordChangeRequired": true
+}

@@ -3,6 +3,7 @@ import { useMutation } from "@tanstack/react-query";
 import { CheckCircle2, RefreshCw, ShieldCheck, UserRound, UserRoundX } from "lucide-react";
 import { useState } from "react";
 
+import { ProvisionUserDialog, UserAccessDialog, type UserAction } from "./identity-admin-dialogs";
 import { AdminListLabel, userPresentation, rolePresentation } from "./list-labels";
 import type { AdminSession, AdminUser, LifecycleAdminGateway } from "./lifecycle-admin";
 
@@ -16,13 +17,15 @@ export function IdentityWorkspace({ gateway, session, users, loading, loadError,
   onError(error: unknown): void;
 }) {
   const [selected, setSelected] = useState<AdminUser | null>(null);
+  const [edit, setEdit] = useState<UserAction>();
+  const [access, setAccess] = useState<AdminUser>();
   const [notice, setNotice] = useState<string | null>(null);
   const activeCount = users.filter((user) => user.active).length;
 
   return <div className="admin-workspace admin-business-workspace">
     <div className="admin-identity-content">
       <section className="rounded-3xl border border-surface-strong bg-white p-5 shadow-panel sm:p-6" aria-labelledby="users-heading">
-        <div className="flex flex-wrap items-start justify-between gap-4"><div className="flex items-start gap-3"><span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-brand-soft text-brand"><ShieldCheck aria-hidden="true" /></span><div><h1 id="users-heading" className="mt-1 text-2xl font-black tracking-tight">Tài khoản người dùng</h1><p className="mt-2 text-sm leading-6 text-ink-muted">{activeCount} đang hoạt động · {users.length} tài khoản.</p></div></div><Button aria-label="Tải lại danh sách tài khoản" onClick={onRefresh} size="icon" variant="secondary"><RefreshCw aria-hidden="true" size={18} /></Button></div>
+        <div className="flex flex-wrap items-start justify-between gap-4"><div className="flex items-start gap-3"><span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-brand-soft text-brand"><ShieldCheck aria-hidden="true" /></span><div><h1 id="users-heading" className="mt-1 text-2xl font-black tracking-tight">Tài khoản người dùng</h1><p className="mt-2 text-sm leading-6 text-ink-muted">{activeCount} đang hoạt động · {users.length} tài khoản.</p></div></div><div className="flex flex-wrap gap-2"><Button onClick={() => setEdit({ kind: "create" })}>Thêm tài khoản</Button><Button aria-label="Tải lại danh sách tài khoản" onClick={onRefresh} size="icon" variant="secondary"><RefreshCw aria-hidden="true" size={18} /></Button></div></div>
 
         {notice ? <p className="mt-5 flex items-start gap-2 rounded-xl border border-brand/20 bg-brand-soft px-3 py-3 text-sm font-semibold text-brand" role="status"><CheckCircle2 className="mt-0.5 shrink-0" aria-hidden="true" size={17} />{notice}</p> : null}
         {loadError ? <p className="mt-5 rounded-xl bg-danger-soft px-3 py-3 text-sm font-semibold text-danger" role="alert">{loadError}</p> : null}
@@ -36,13 +39,25 @@ export function IdentityWorkspace({ gateway, session, users, loading, loadError,
               <div className="identity-user-name"><span className="identity-avatar"><UserRound aria-hidden="true" size={18} /></span><div><h2>{user.displayName}</h2><p>{user.username}</p></div></div>
               <div className="identity-user-roles">{user.globalRoles.length ? user.globalRoles.map((role) => <AdminListLabel key={role} category="Quyền global" presentation={rolePresentation(role)} />) : <span className="text-ink-muted">Không có quyền global</span>}</div>
               <div className="identity-user-status"><AdminListLabel category="Tài khoản" presentation={userPresentation(user.active)} /></div>
-              <div className="identity-user-action">{current ? <span className="text-ink-muted">Tài khoản đang đăng nhập</span> : <Button className="identity-deactivate" disabled={!user.active} onClick={() => { setNotice(null); setSelected(user); }} variant="secondary"><UserRoundX aria-hidden="true" size={15} />{user.active ? "Vô hiệu hóa" : "Đã vô hiệu hóa"}</Button>}</div>
+              <div className="identity-user-action flex flex-wrap gap-2">
+                {current && <span className="text-ink-muted">Tài khoản đang đăng nhập</span>}
+                <Button variant="secondary" onClick={() => setEdit({ kind: "edit", user })}>Sửa tài khoản</Button>
+                <Button variant="secondary" onClick={() => setAccess(user)}>Quyền quản trị</Button>
+                {!current && (user.active ? <>
+                  <Button variant="secondary" onClick={() => setEdit({ kind: "reset", user })}>Cấp lại mật khẩu tạm</Button>
+                  <Button className="identity-deactivate" onClick={() => { setNotice(null); setSelected(user); }} variant="secondary"><UserRoundX aria-hidden="true" size={15} />Vô hiệu hóa</Button>
+                </> : <Button variant="secondary" onClick={() => setEdit({ kind: "reactivate", user })}>Mở lại tài khoản</Button>)}
+              </div>
             </article>;
           })}
         </div>
       </section>
     </div>
 
+    {edit && <ProvisionUserDialog action={edit} gateway={gateway} onError={onError} onClose={() => setEdit(undefined)}
+      onSaved={message => { setEdit(undefined); setNotice(message); onRefresh(); }} />}
+    {access && <UserAccessDialog user={access} actorId={session.user.id} gateway={gateway} onError={onError}
+      onClose={() => setAccess(undefined)} onSaved={message => { setAccess(undefined); setNotice(message); onRefresh(); }} />}
     {selected ? <DeactivateUserDialog
       gateway={gateway}
       user={selected}

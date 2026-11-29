@@ -18,10 +18,11 @@ class MembershipAdminRepository {
         this.database = database;
     }
 
-    void lockStore(UUID storeId) {
+    boolean lockStore(UUID storeId) {
         // User target -> store. Region activity is protected by the active-store FK.
         // Scope is read again in a separate statement after this lock is acquired.
-        database.fetch("SELECT id FROM stores WHERE id = ? FOR UPDATE", storeId);
+        return database.fetchOptional("SELECT active FROM stores WHERE id = ? FOR UPDATE", storeId)
+                .map(row -> Boolean.TRUE.equals(row.get("active", Boolean.class))).orElse(false);
     }
 
     List<StoreMembershipResponse> listMemberships(UUID storeId) {

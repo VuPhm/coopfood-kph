@@ -1,5 +1,11 @@
 # Trạng thái hiện tại
 
+ADMIN04 trên nhánh `store-app/admin04-complete-administration` nối candidate
+FUNC01 `abc9e52`. Admin có tạo/sửa/kích hoạt cửa hàng, tạo/sửa/khóa/mở lại
+tài khoản, cấp lại mật khẩu tạm và quản lý quyền cửa hàng/vùng/toàn chuỗi.
+Ngừng hoạt động cửa hàng dùng lịch P03. Mật khẩu tạm vào phiên giới hạn.
+[Spec và kết quả kỹ thuật ADMIN04](delivery/admin04-complete-administration/spec.md).
+
 Candidate local FUNC01 xuất phát từ SHIFT01 `4b81461`, trên nhánh
 `store-app/func01-functional-handoff`. Store và Admin cùng dùng backend build
 từ source và PostgreSQL fixture V13. KPH, DATE, Thông báo và Báo cáo kỳ là các

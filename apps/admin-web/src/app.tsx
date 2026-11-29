@@ -9,6 +9,7 @@ import { ChainKphWorkspace, chainKphRootKey } from "./chain-kph-workspace";
 import { AdminOverview } from "./admin-overview";
 import { CatalogWorkspace } from "./catalog-workspace";
 import { MembershipWorkspace, membershipRootKey } from "./membership-workspace";
+import { StoreAdminWorkspace, storeDirectoryKey } from "./store-admin-workspace";
 import { IdentityWorkspace } from "./identity-workspace";
 import { ChangePasswordDialog } from "./change-password-dialog";
 import { createLifecycleAdminGateway, type LifecycleAdminGateway, type LifecycleSchedule, type LifecycleTarget } from "./lifecycle-admin";
@@ -16,7 +17,7 @@ import { createLifecycleAdminGateway, type LifecycleAdminGateway, type Lifecycle
 type AppProps = { gateway?: LifecycleAdminGateway };
 function workspaceFromHash(): AdminWorkspace {
   const hash = window.location.hash.slice(1);
-  return hash === "kph" || hash === "identity" || hash === "catalog" || hash === "lifecycle" || hash === "memberships" ? hash : "overview";
+  return hash === "kph" || hash === "identity" || hash === "catalog" || hash === "lifecycle" || hash === "memberships" || hash === "stores" ? hash : "overview";
 }
 
 type ScheduleAction = "reschedule" | "cancel" | "execute";
@@ -42,26 +43,34 @@ export function App({ gateway: providedGateway }: AppProps) {
     return () => window.removeEventListener("hashchange", update);
   }, []);
   function navigate(next: AdminWorkspace) { window.location.hash = next; setWorkspace(next); }
+  const [scheduleStoreId, setScheduleStoreId] = useState<string>();
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
   const [loginNotice, setLoginNotice] = useState<string | null>(null);
   const sessionQuery = useQuery({ queryKey: queryKeys.session, queryFn: async ({ signal }) => {
     try { return await gateway.getSession(signal); }
     catch (error) { if (isUnauthorized(error)) return null; throw error; }
   }, retry: false });
+  const requiredPasswordChange = !!sessionQuery.data?.passwordChangeRequired;
+  const fullSession = Boolean(sessionQuery.data) && !requiredPasswordChange;
   const hasCatalog = Boolean(sessionQuery.data?.user.globalRoles.includes("CATALOG_ADMIN"));
   const hasChainAdmin = Boolean(sessionQuery.data?.user.globalRoles.includes("CHAIN_ADMIN"));
   // The session does not expose region assignments. Probe the existing scoped API;
   // never infer inherited scope from membership or global role names alone.
-  const targetsQuery = useQuery({ queryKey: [...queryKeys.targets, sessionQuery.data?.user.id], queryFn: ({ signal }) => gateway.listTargets(signal), enabled: Boolean(sessionQuery.data), retry: false });
+  const targetsQuery = useQuery({ queryKey: [...queryKeys.targets, sessionQuery.data?.user.id], queryFn: ({ signal }) => gateway.listTargets(signal), enabled: fullSession, retry: false });
   const canLifecycle = hasChainAdmin || targetsQuery.isSuccess;
-  const membershipStoresQuery = useQuery({ queryKey: [...membershipRootKey, "stores", sessionQuery.data?.user.id], queryFn: ({ signal }) => gateway.listMembershipStores(signal), enabled: Boolean(sessionQuery.data), retry: false });
+  const setupMemberships = workspace === "memberships";
+  const membershipStoresQuery = useQuery({
+    queryKey: [...membershipRootKey, "stores", sessionQuery.data?.user.id, setupMemberships],
+    queryFn: ({ signal }) => setupMemberships ? gateway.listMembershipStores(signal, true) : gateway.listMembershipStores(signal),
+    enabled: fullSession, retry: false,
+  });
   const canMemberships = hasChainAdmin || membershipStoresQuery.isSuccess;
   // The management store list contains only active chain or regional assignments.
   const canMonitorKph = membershipStoresQuery.isSuccess;
   const monitorScope = [sessionQuery.data?.user.id, ...(membershipStoresQuery.data ?? []).map(store => store.id)].join(":");
-  const activeWorkspace = workspace === "catalog" && !hasCatalog || workspace === "identity" && !hasChainAdmin || workspace === "kph" && !canMonitorKph || workspace === "lifecycle" && !canLifecycle || workspace === "memberships" && !canMemberships ? "overview" : workspace;
-  const schedulesQuery = useQuery({ queryKey: [...queryKeys.schedules, sessionQuery.data?.user.id], queryFn: ({ signal }) => gateway.listSchedules(signal), enabled: Boolean(sessionQuery.data) && activeWorkspace === "lifecycle", retry: false });
-  const usersQuery = useQuery({ queryKey: [...queryKeys.users, sessionQuery.data?.user.id], queryFn: ({ signal }) => gateway.listUsers(signal), enabled: Boolean(sessionQuery.data) && activeWorkspace === "identity", retry: false });
+  const activeWorkspace = workspace === "catalog" && !hasCatalog || workspace === "identity" && !hasChainAdmin || workspace === "kph" && !canMonitorKph || workspace === "lifecycle" && !canLifecycle || workspace === "memberships" && !canMemberships || workspace === "stores" && !canMemberships ? "overview" : workspace;
+  const schedulesQuery = useQuery({ queryKey: [...queryKeys.schedules, sessionQuery.data?.user.id], queryFn: ({ signal }) => gateway.listSchedules(signal), enabled: fullSession && activeWorkspace === "lifecycle", retry: false });
+  const usersQuery = useQuery({ queryKey: [...queryKeys.users, sessionQuery.data?.user.id], queryFn: ({ signal }) => gateway.listUsers(signal), enabled: fullSession && activeWorkspace === "identity", retry: false });
   const clearSession = useCallback(() => {
     queryClient.setQueryData(queryKeys.session, null);
     queryClient.removeQueries({ queryKey: chainKphRootKey });
@@ -75,6 +84,7 @@ export function App({ gateway: providedGateway }: AppProps) {
     queryClient.removeQueries({ queryKey: queryKeys.targets });
     queryClient.removeQueries({ queryKey: queryKeys.schedules });
     queryClient.removeQueries({ queryKey: queryKeys.users });
+    queryClient.removeQueries({ queryKey: storeDirectoryKey });
     queryClient.removeQueries({ queryKey: ["catalog-imports"] });
     queryClient.removeQueries({ queryKey: ["catalog-import"] });
   }, [queryClient]);
@@ -95,6 +105,7 @@ export function App({ gateway: providedGateway }: AppProps) {
       queryClient.removeQueries({ queryKey: queryKeys.targets });
       queryClient.removeQueries({ queryKey: queryKeys.schedules });
       queryClient.removeQueries({ queryKey: queryKeys.users });
+      queryClient.removeQueries({ queryKey: storeDirectoryKey });
     }
   }, [expired, queryClient]);
   const login = useMutation({
@@ -139,9 +150,20 @@ export function App({ gateway: providedGateway }: AppProps) {
     }}
   />;
 
+  if (requiredPasswordChange) return <main className="admin-workspace">
+    <h1>Đổi mật khẩu tạm</h1>
+    <p>Đổi mật khẩu để tiếp tục sử dụng tài khoản.</p>
+    <div className="mt-4 flex flex-wrap gap-2">
+      <Button onClick={() => setChangePasswordOpen(true)}>Đổi mật khẩu</Button>
+      <Button variant="secondary" disabled={logout.isPending} onClick={() => logout.mutate()}>Đăng xuất</Button>
+    </div>
+    {logout.error instanceof Error && <p role="alert">{logout.error.message}</p>}
+    {passwordDialog}
+  </main>;
+
   return <AdminShell
     session={sessionQuery.data} workspace={activeWorkspace}
-    canMonitorKph={canMonitorKph} canIdentity={hasChainAdmin} canCatalog={hasCatalog} canLifecycle={canLifecycle} canMemberships={canMemberships}
+    canMonitorKph={canMonitorKph} canIdentity={hasChainAdmin} canCatalog={hasCatalog} canLifecycle={canLifecycle} canMemberships={canMemberships} canStores={canMemberships}
     onNavigate={navigate} onChangePassword={() => setChangePasswordOpen(true)}
     onLogout={() => logout.mutate()} logoutBusy={logout.isPending}
   >
@@ -159,13 +181,22 @@ export function App({ gateway: providedGateway }: AppProps) {
     />}
     {activeWorkspace === "overview" && <AdminOverview />}
     {activeWorkspace === "catalog" && <CatalogWorkspace gateway={gateway} session={sessionQuery.data} onError={handleError} />}
-    {activeWorkspace === "identity" && <IdentityWorkspace
-      gateway={gateway} session={sessionQuery.data} users={usersQuery.data ?? []}
+    {activeWorkspace === "stores" && <StoreAdminWorkspace key={sessionQuery.data.user.id}
+      gateway={gateway} actorId={sessionQuery.data.user.id} chain={hasChainAdmin} onError={handleError}
+      onSchedule={storeId => { setScheduleStoreId(storeId); navigate("lifecycle"); }}
+      onMemberships={() => navigate("memberships")}
+      onChanged={() => {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.targets });
+        void queryClient.invalidateQueries({ queryKey: membershipRootKey });
+      }}
+    />}
+    {activeWorkspace === "identity" && <IdentityWorkspace key={sessionQuery.data.user.id}
+      gateway={gateway} session={sessionQuery.data} users={usersQuery.isSuccess ? usersQuery.data : []}
       loading={usersQuery.isPending} loadError={usersQuery.error instanceof Error ? usersQuery.error.message : null}
-      onRefresh={() => void usersQuery.refetch()} onError={handleError}
+      onRefresh={() => { void usersQuery.refetch(); void sessionQuery.refetch(); }} onError={handleError}
     />}
     {activeWorkspace === "lifecycle" && <LifecycleWorkspace
-      gateway={gateway} targets={targetsQuery.data ?? []} schedules={schedulesQuery.data ?? []}
+      gateway={gateway} targets={targetsQuery.data ?? []} schedules={schedulesQuery.data ?? []} initialStoreId={scheduleStoreId}
       loading={targetsQuery.isPending || schedulesQuery.isPending}
       loadError={targetsQuery.error instanceof Error ? targetsQuery.error.message : schedulesQuery.error instanceof Error ? schedulesQuery.error.message : null}
       onRefresh={() => { void targetsQuery.refetch(); void schedulesQuery.refetch(); }} onError={handleError}
@@ -174,17 +205,18 @@ export function App({ gateway: providedGateway }: AppProps) {
   </AdminShell>;
 }
 
-function LifecycleWorkspace({ gateway, targets, schedules, loading, loadError, onRefresh, onError }: {
+function LifecycleWorkspace({ gateway, targets, schedules, initialStoreId, loading, loadError, onRefresh, onError }: {
   gateway: LifecycleAdminGateway;
   targets: LifecycleTarget[];
   schedules: LifecycleSchedule[];
+  initialStoreId?: string | undefined;
   loading: boolean;
   loadError: string | null;
   onRefresh(): void;
   onError(error: unknown): void;
 }) {
   const queryClient = useQueryClient();
-  const [targetKey, setTargetKey] = useState("");
+  const [targetKey, setTargetKey] = useState(() => initialStoreId ? `STORE:${initialStoreId}` : "");
   const [effectiveDate, setEffectiveDate] = useState(toDisplayDate(minimumEffectiveIso()));
   const [reason, setReason] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
@@ -194,6 +226,7 @@ function LifecycleWorkspace({ gateway, targets, schedules, loading, loadError, o
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: queryKeys.targets }),
       queryClient.invalidateQueries({ queryKey: queryKeys.schedules }),
+      queryClient.invalidateQueries({ queryKey: storeDirectoryKey }),
     ]);
   };
   const create = useMutation({

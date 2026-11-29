@@ -29,16 +29,18 @@ class IdentityController {
     private final SessionAuthenticationStrategy sessionAuthenticationStrategy;
     private final SecurityContextRepository securityContextRepository;
     private final CsrfTokenRepository csrfTokenRepository;
+    private final LoginAttemptLimiter attempts;
 
     IdentityController(
             IdentityService identityService,
             SessionAuthenticationStrategy sessionAuthenticationStrategy,
             SecurityContextRepository securityContextRepository,
-            CsrfTokenRepository csrfTokenRepository) {
+            CsrfTokenRepository csrfTokenRepository, LoginAttemptLimiter attempts) {
         this.identityService = identityService;
         this.sessionAuthenticationStrategy = sessionAuthenticationStrategy;
         this.securityContextRepository = securityContextRepository;
         this.csrfTokenRepository = csrfTokenRepository;
+        this.attempts = attempts;
     }
 
     @PostMapping("/login")
@@ -46,6 +48,7 @@ class IdentityController {
             @Valid @RequestBody LoginRequest requestBody,
             HttpServletRequest request,
             HttpServletResponse response) {
+        attempts.check(request.getRemoteAddr());
         SessionPrincipal principal = identityService.authenticate(requestBody.username(), requestBody.password());
         Authentication authentication = UsernamePasswordAuthenticationToken.authenticated(
                 principal,
@@ -103,7 +106,11 @@ class IdentityController {
             csrfToken = csrfTokenRepository.generateToken(request);
             csrfTokenRepository.saveToken(csrfToken, request, response);
         }
-        return new SessionResponse(principal.user(), csrfToken.getToken());
+        SessionUser user = principal.user();
+        if (principal.passwordChangeRequired()) {
+            user = new SessionUser(user.id(), user.username(), user.displayName(), java.util.Set.of(), java.util.List.of());
+        }
+        return new SessionResponse(user, csrfToken.getToken(), principal.passwordChangeRequired());
     }
 
     private SessionPrincipal requirePrincipal(Authentication authentication) {

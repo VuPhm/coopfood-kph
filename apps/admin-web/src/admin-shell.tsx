@@ -1,25 +1,26 @@
 import { useState, type ReactNode } from "react";
-import { Boxes, ClipboardList, CalendarClock, KeyRound, LayoutDashboard, LogOut, Menu, UserRoundCog, Users } from "lucide-react";
+import { Boxes, ClipboardList, CalendarClock, KeyRound, LayoutDashboard, LogOut, Menu, Store, UserRoundCog, Users } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger, DesktopSidebar, DesktopNavItem, DesktopHeader, DesktopAccountButton } from "@coopfood-kph/ui";
 import type { AdminSession } from "./lifecycle-admin";
 
-export type AdminWorkspace = "overview" | "kph" | "identity" | "catalog" | "lifecycle" | "memberships";
+export type AdminWorkspace = "overview" | "kph" | "identity" | "catalog" | "lifecycle" | "memberships" | "stores";
 const destinations = [
   { id: "overview", label: "Tổng quan", icon: LayoutDashboard, group: "Không gian làm việc" },
   { id: "kph", label: "Phiếu KPH", icon: ClipboardList, group: "Quản lý vận hành" },
+  { id: "stores", label: "Quản lý cửa hàng", icon: Store, group: "Quản lý vận hành" },
   { id: "identity", label: "Tài khoản", icon: Users, group: "Quản lý vận hành" },
   { id: "memberships", label: "Quyền cửa hàng", icon: UserRoundCog, group: "Quản lý vận hành" },
   { id: "catalog", label: "Catalog", icon: Boxes, group: "Quản lý vận hành" },
   { id: "lifecycle", label: "Lifecycle", icon: CalendarClock, group: "Quản lý vận hành" },
 ] as const;
 
-export function AdminShell({ session, workspace, canMonitorKph, canIdentity, canCatalog, canLifecycle, canMemberships, onNavigate, onChangePassword, onLogout, logoutBusy, children }: {
-  session: AdminSession; workspace: AdminWorkspace; canMonitorKph: boolean; canIdentity: boolean; canCatalog: boolean; canLifecycle: boolean; canMemberships: boolean;
+export function AdminShell({ session, workspace, canMonitorKph, canIdentity, canCatalog, canLifecycle, canMemberships, canStores, onNavigate, onChangePassword, onLogout, logoutBusy, children }: {
+  session: AdminSession; workspace: AdminWorkspace; canMonitorKph: boolean; canIdentity: boolean; canCatalog: boolean; canLifecycle: boolean; canMemberships: boolean; canStores: boolean;
   onNavigate(workspace: AdminWorkspace): void; onChangePassword(): void; onLogout(): void; logoutBusy: boolean; children: ReactNode;
 }) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const items = destinations.filter(item => item.id === "overview" || item.id === "kph" && canMonitorKph || item.id === "identity" && canIdentity || item.id === "catalog" && canCatalog || item.id === "lifecycle" && canLifecycle || item.id === "memberships" && canMemberships);
+  const items = destinations.filter(item => item.id === "overview" || item.id === "kph" && canMonitorKph || item.id === "identity" && canIdentity || item.id === "catalog" && canCatalog || item.id === "lifecycle" && canLifecycle || item.id === "memberships" && canMemberships || item.id === "stores" && canStores);
   const current = destinations.find(item => item.id === workspace)!;
   const role = canIdentity ? "Quản trị chuỗi" : canMonitorKph ? "Quản trị vùng" : canCatalog && !canLifecycle ? "Quản trị catalog" : canLifecycle ? "Quản lý vận hành" : "Tài khoản";
   function navigate(id: AdminWorkspace) { onNavigate(id); setMobileOpen(false); }
