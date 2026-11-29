@@ -10,7 +10,7 @@ import type { LocalDate } from "@coopfood-kph/kph-rules";
 
 export function StoreOnlineNotifications({ api, userId, storeId, suspended, navigate, onOpenDateLot, onSessionExpired }: {
   api: DateApi; userId: string; storeId: string; suspended: boolean;
-  navigate: (screen: Screen) => void; onOpenDateLot: (id: string) => void; onSessionExpired: () => void;
+  navigate: (screen: Screen) => void; onOpenDateLot: (id: string, trigger: HTMLButtonElement) => void; onSessionExpired: () => void;
 }) {
   const client = useQueryClient();
   const today = useBusinessDate();
@@ -53,14 +53,13 @@ export function StoreOnlineNotifications({ api, userId, storeId, suspended, navi
   const byId = new Map(allRows.map(lot => [lot.id, lot]));
   const lots = [...byId.values()];
   const first = pages[0];
-  const isRefreshing = query.isFetching && !query.isFetchingNextPage;
   const maskForAuthorization = denied;
   const error = query.isError && (!query.data || maskForAuthorization) ? <div role="alert">Chưa tải được thông báo DATE. <Button onClick={() => void query.refetch()}>Thử lại</Button></div> : undefined;
   const refreshError = query.isRefetchError && query.data && !maskForAuthorization ? <span>Chưa làm mới được danh sách; đang giữ các lô đã tải. <Button onClick={() => void query.refetch()}>Thử lại</Button></span> : undefined;
   const loadMoreError = query.isFetchNextPageError ? <span>Chưa tải được trang tiếp theo. <Button onClick={() => void query.fetchNextPage()}>Thử lại</Button></span> : undefined;
   return <StoreNotifications navigate={navigate} lots={[]} today={date ?? today} onOpenDateLot={onOpenDateLot}
-    {...(!maskForAuthorization ? { online: { dateLots: lots, businessDate: date ?? today } } : {})}
-    loading={!query.isError && (!first || isRefreshing)} error={error} refreshError={refreshError} loadMoreError={loadMoreError}
-    {...(first ? { total: first.totalItems } : {})} hasMore={!!query.hasNextPage} loadingMore={query.isFetchingNextPage}
+    online={{ dateLots: maskForAuthorization ? [] : lots, businessDate: date ?? today }}
+    loading={!query.isError && !first} error={error} refreshError={refreshError} loadMoreError={loadMoreError}
+    {...(first && !maskForAuthorization ? { total: first.totalItems } : {})} hasMore={!maskForAuthorization && !!query.hasNextPage} loadingMore={query.isFetchingNextPage}
     onLoadMore={() => { void query.fetchNextPage(); }} />;
 }

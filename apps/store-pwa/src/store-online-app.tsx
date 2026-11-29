@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@coopfood-kph/ui";
 import { ChangePasswordDialog } from "./change-password-dialog";
-import { StoreHomeContent } from "./store-home";
+import { StoreOnlineHome } from "./store-online-home";
+import { useStoreLotOverlay } from "./use-store-lot-overlay";
 import { ShelfLifeScreen } from "./store-shelf-life";
 import { StoreLogin } from "./store-login";
 import { StoreAppFrame } from "./store-app-frame";
@@ -17,6 +18,14 @@ import { StoreOnlineDate } from "./store-online-date";
 import { StoreOnlineNotifications } from "./store-online-notifications";
 import { StoreOnlineKph } from "./store-online-kph";
 import "./store-online-app.css";
+
+function readOnlineScreen(): { screen: Screen; expiredLots?: true; pendingKph?: true } {
+  switch (window.location.hash) {
+    case "#date?phase=EXPIRED": return { screen: "date", expiredLots: true };
+    case "#kph?approval=PENDING": return { screen: "kph", pendingKph: true };
+    default: return { screen: readStoreScreen() };
+  }
+}
 
 export function StoreOnlineApp({ gateway: provided }: { gateway?: StoreSessionGateway }) {
   const [gateway] = useState(() => provided ?? createStoreSessionGateway());
@@ -31,8 +40,8 @@ function StoreOnlineSession({ gateway }: { gateway: StoreSessionGateway }) {
   const selectionTicket = useRef(0);
   const selectedActor = useRef<string | undefined>(undefined);
   const [selectedId, setSelectedId] = useState<string>();
-  const [notificationTarget, setNotificationTarget] = useState<{ id: string; userId: string; storeId: string }>();
-  const [screen, setScreen] = useState<Screen>(readStoreScreen);
+  const [route, setRoute] = useState(readOnlineScreen);
+  const currentScreen = route.screen === "login" ? "home" : route.screen;
   const [accountOpen, setAccountOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -54,10 +63,6 @@ function StoreOnlineSession({ gateway }: { gateway: StoreSessionGateway }) {
     if (scope.isError) { setPasswordOpen(false); setAccountOpen(false); }
     if (scope.isError || (scope.data && (scope.data.session.user.id !== selectedActor.current || !scope.data.stores.some(store => store.id === selectedId)))) setSelectedId(undefined);
   }, [scope.data, scope.isError, selectedId]);
-  useEffect(() => {
-    if (notificationTarget && (scope.isError || notificationTarget.userId !== scope.data?.session.user.id ||
-      !scope.data?.stores.some(item => item.id === notificationTarget.storeId) || selectedId !== notificationTarget.storeId)) setNotificationTarget(undefined);
-  }, [notificationTarget, scope.data, scope.isError, selectedId]);
   const refreshScope = useCallback(() => { void scope.refetch({ cancelRefetch: false }); }, [scope.refetch]);
   useEffect(() => {
     let frame: number | undefined;
@@ -65,13 +70,16 @@ function StoreOnlineSession({ gateway }: { gateway: StoreSessionGateway }) {
       if (document.visibilityState !== "visible" || frame !== undefined) return;
       frame = requestAnimationFrame(() => { frame = undefined; refreshScope(); });
     };
-    const sync = () => { ++selectionTicket.current; const next = readStoreScreen(); setScreen(next); if (next !== "date") setNotificationTarget(undefined); refreshScope(); };
+    const sync = () => { ++selectionTicket.current; setRoute(readOnlineScreen()); refreshScope(); };
     window.addEventListener("hashchange", sync);
     window.addEventListener("focus", refresh);
     document.addEventListener("visibilitychange", refresh);
     return () => { if (frame !== undefined) cancelAnimationFrame(frame); window.removeEventListener("hashchange", sync); window.removeEventListener("focus", refresh); document.removeEventListener("visibilitychange", refresh); };
   }, [refreshScope]);
-  const selectedStore = scope.data?.stores.find(item => item.id === selectedId);
+  const actorId = scope.data?.session.user.id;
+  const selectedStore = !scope.isError && actorId === selectedActor.current
+    ? scope.data?.stores.find(item => item.id === selectedId) : undefined;
+  const lotOverlay = useStoreLotOverlay(currentScreen, selectedStore ? `${actorId}:${selectedStore.id}` : undefined, scope.isFetching);
   const profile = useMemo(() => ({ storeName: selectedStore?.name ?? "", storeCode: selectedStore?.code ?? "", fullName: scope.data?.session.user.displayName ?? "", employeeCode: "", role: "" as const }), [selectedStore?.name, selectedStore?.code, scope.data?.session.user.displayName]);
   const sessionUnauthorized = scope.isError && scope.error instanceof OnlineApiError && scope.error.status === 401;
   // Retrying a no-data session query must not replace an existing login draft.
@@ -83,7 +91,7 @@ function StoreOnlineSession({ gateway }: { gateway: StoreSessionGateway }) {
   async function login(username: string, password: string) {
     ++selectionTicket.current;
     setBusy(true); setMessage(""); setSelectedId(undefined);
-    try { await gateway.login(username, password); window.history.replaceState(null, "", "#home"); setScreen("home"); await scope.refetch(); }
+    try { await gateway.login(username, password); window.history.replaceState(null, "", "#home"); setRoute({ screen: "home" }); await scope.refetch(); }
     catch (error) { setMessage(error instanceof OnlineApiError && error.status === 401 ? "Tên đăng nhập hoặc mật khẩu không đúng." : "Không thể đăng nhập. Vui lòng thử lại."); }
     finally { setBusy(false); }
   }
@@ -98,7 +106,7 @@ function StoreOnlineSession({ gateway }: { gateway: StoreSessionGateway }) {
   if (scope.isPending || (scope.isFetching && (!selectedId || scope.data?.session.user.id !== selectedActor.current || !scope.data?.stores.some(store => store.id === selectedId)))) return <main className="store-online-state" role="status">Đang xác minh phiên và quyền cửa hàng…</main>;
   if (scope.isError || !scope.data) return <main className="store-online-state"><p role="alert">Không thể xác minh phiên và quyền cửa hàng.</p><Button onClick={() => { void scope.refetch(); }}>Thử lại</Button></main>;
   const { session, stores } = scope.data;
-  const store = selectedActor.current === session.user.id ? stores.find(item => item.id === selectedId) : undefined;
+  const store = selectedStore;
   const passwordDialog = <ChangePasswordDialog key={session.user.id} open={passwordOpen && !scope.isFetching} onOpenChange={setPasswordOpen} onSubmit={gateway.changePassword} onChanged={() => { setPasswordOpen(false); setSelectedId(undefined); setMessage("Mật khẩu đã đổi. Hãy đăng nhập lại bằng mật khẩu mới."); void client.resetQueries({ queryKey: ["store-session"] }); }} />;
   const actions = <>{store && <section className="online-capabilities"><h3>Quyền hàng không phù hợp</h3><ul>{([['VIEW', 'Xem phiếu'], ['CREATE', 'Tạo phiếu'], ['REVIEW', 'Duyệt phiếu'], ['EXPORT', 'Xuất phiếu']] as const).filter(([key]) => store.capabilities.includes(key)).map(([key, label]) => <li key={key}>{label}</li>)}</ul></section>}<div className="store-online-actions">{store && <Button variant="ghost" disabled={busy} onClick={() => { setAccountOpen(false); setSelectedId(undefined); void scope.refetch(); }}>Đổi cửa hàng</Button>}<Button variant="ghost" disabled={busy} onClick={() => { setAccountOpen(false); setPasswordOpen(true); }}>Đổi mật khẩu</Button><Button variant="ghost" disabled={busy} onClick={() => { setAccountOpen(false); void logout(); }}>Đăng xuất</Button></div></>;
   if (!store) return <main aria-busy={scope.isFetching} className="store-online-state store-chooser">
@@ -112,20 +120,29 @@ function StoreOnlineSession({ gateway }: { gateway: StoreSessionGateway }) {
     }}>{item.code} · {item.name}</Button></li>)}</ul> : <p role="status">Tài khoản chưa có quyền truy cập cửa hàng đang hoạt động.</p>}
     <Button onClick={() => { void scope.refetch(); }}>Tải lại quyền cửa hàng</Button>{actions}{passwordDialog}
   </main>;
-  const currentScreen = screen === "login" ? "home" : screen;
-  const openDateLot = (id: string) => { setNotificationTarget({ id, userId: session.user.id, storeId: store.id }); window.location.hash = "date"; };
+  const navigate = (next: Screen) => { window.location.hash = next; };
+  const dateProps = { suspended: scope.isFetching, verifiedAt: scope.dataUpdatedAt, csrf: session.csrfToken,
+    userId: session.user.id, storeId: store.id, api: gateway.date, lookupBarcode: gateway.lookupBarcode,
+    onSessionExpired: refreshScope, profile, kphCreate: store.capabilities.includes("CREATE") };
   return <><div className="store-online-shell" data-verifying={scope.isFetching || undefined} inert={scope.isFetching || undefined} aria-hidden={scope.isFetching || undefined}><StoreAppFrame key={`${session.user.id}:${store.id}`} screen={currentScreen} profile={profile}
-    navigate={next => { window.location.hash = next; }} account={<>
+    navigate={navigate} account={<>
       <StoreAccountTrigger ref={accountTrigger} aria-label="Tài khoản" profile={profile} roleLabel={session.user.username} onClick={() => setAccountOpen(true)} />
       <StoreAccountSheet open={accountOpen && !scope.isFetching} onOpenChange={setAccountOpen} profile={profile}
         initials={storeAccountIdentity(profile).initials} triggerRef={accountTrigger} roleLabel={session.user.username}
         onHome={() => { setAccountOpen(false); window.location.hash = "home"; }} actions={actions} />
       {passwordDialog}</>}>
-    {currentScreen === "home" && <StoreHomeContent profile={profile} navigate={next => { window.location.hash = next; }} />}
-    {currentScreen === "kph" && <StoreOnlineKph suspended={scope.isFetching} userId={session.user.id} storeId={store.id} loadHistory={gateway.loadHistory} reviewRecord={gateway.reviewRecord} prepareExport={gateway.prepareExport} canReview={store.capabilities.includes("REVIEW")} canExport={store.capabilities.includes("EXPORT")} createRecord={gateway.createRecord} lookupBarcode={gateway.lookupBarcode} profile={profile} canCreate={store.capabilities.includes("CREATE")} onSessionExpired={refreshScope} />}
+    {currentScreen === "home" && <StoreOnlineHome profile={profile} navigate={navigate}
+      api={gateway.date} userId={session.user.id} storeId={store.id} suspended={scope.isFetching} verifiedAt={scope.dataUpdatedAt}
+      kphCapabilities={store.capabilities} onOpenDateLot={lotOverlay.open}
+      onOpenExpiredLots={() => { window.location.hash = "date?phase=EXPIRED"; }}
+      onOpenPendingKph={() => { window.location.hash = "kph?approval=PENDING"; }} onSessionExpired={refreshScope} />}
+    {currentScreen === "kph" && <StoreOnlineKph key={route.pendingKph ? "pending" : "all"} initialApproval={route.pendingKph && store.capabilities.includes("REVIEW") ? "PENDING" : "ALL"} suspended={scope.isFetching} userId={session.user.id} storeId={store.id} loadHistory={gateway.loadHistory} reviewRecord={gateway.reviewRecord} prepareExport={gateway.prepareExport} canReview={store.capabilities.includes("REVIEW")} canExport={store.capabilities.includes("EXPORT")} createRecord={gateway.createRecord} lookupBarcode={gateway.lookupBarcode} profile={profile} canCreate={store.capabilities.includes("CREATE")} onSessionExpired={refreshScope} />}
     {currentScreen === "shelf" && <StorePageLayout><StorePageHero /><StorePageSurface className="store-shelf-surface"><div className="store-shelf-page"><ShelfLifeScreen /></div></StorePageSurface></StorePageLayout>}
-    {currentScreen === "date" && <StoreOnlineDate suspended={scope.isFetching} verifiedAt={scope.dataUpdatedAt} csrf={session.csrfToken} userId={session.user.id} storeId={store.id} api={gateway.date} lookupBarcode={gateway.lookupBarcode} onSessionExpired={refreshScope} profile={profile} kphCreate={store.capabilities.includes("CREATE")} initialLotId={notificationTarget?.userId === session.user.id && notificationTarget.storeId === store.id ? notificationTarget.id : undefined} onInitialLotConsumed={() => setNotificationTarget(undefined)} />}
-    {currentScreen === "notifications" && <StoreOnlineNotifications api={gateway.date} userId={session.user.id} storeId={store.id} suspended={scope.isFetching} navigate={next => { window.location.hash = next; }} onOpenDateLot={openDateLot} onSessionExpired={refreshScope} />}
+    {currentScreen === "date" && <StoreOnlineDate key={route.expiredLots ? "expired" : "all"} {...dateProps}
+      {...(route.expiredLots ? { initialPhase: "EXPIRED" } : {})} />}
+    {lotOverlay.activeId && <StoreOnlineDate {...dateProps}
+      lotOverlay={{ id: lotOverlay.activeId, onClose: lotOverlay.close }} />}
+    {currentScreen === "notifications" && <StoreOnlineNotifications api={gateway.date} userId={session.user.id} storeId={store.id} suspended={scope.isFetching} navigate={navigate} onOpenDateLot={lotOverlay.open} onSessionExpired={refreshScope} />}
     {currentScreen === "reports" && <StoreOnlineReports userId={session.user.id} storeId={store.id} gateway={gateway}
       csrf={session.csrfToken} suspended={scope.isFetching} verifiedAt={scope.dataUpdatedAt} refreshScope={refreshScope} />}
     {message && <p role="alert">{message}</p>}

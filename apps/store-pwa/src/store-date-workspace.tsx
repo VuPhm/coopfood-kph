@@ -43,9 +43,9 @@ function findProduct(query: string, lots: MockDateLot[]) {
   const lot = lots.find(item => normalize(item.id) === term);
   return mockCatalogProducts.find(item => item.barcode === term || item.skuCode === term || normalize(item.name) === term || item.skuCode === lot?.sku);
 }
-function remainingText(remaining: number | null) {
+function remainingText(remaining: number | null, online: boolean) {
   if (remaining === null) return "Kiểm tra HSD";
-  return remaining < 0 ? `Quá ${Math.abs(remaining)} ngày` : remaining === 0 ? "HSD hôm nay" : `Còn ${remaining} ngày`;
+  return remaining < 0 ? `${online ? "Quá hạn" : "Quá"} ${Math.abs(remaining)} ngày` : remaining === 0 ? "HSD hôm nay" : `Còn ${remaining} ngày`;
 }
 
 const EMPTY_DATE_LOTS: MockDateLot[] = [];
@@ -55,7 +55,7 @@ type DateWorkspaceProps = { today?: LocalDate; initialLotId?: string | undefined
       total?: number | undefined; attentionCount?: number | undefined; listState: ReactNode; footer: ReactNode;
       filters: DateFilters; changeFilters: (change: DateFilters) => void;
       onCreate?: (() => void) | undefined; selectLot: (id: string) => void; selectedId: string;
-      detailLot?: WorkspaceLot | undefined; detailState: ReactNode; detailFacts: ReactNode; detailActions: ReactNode;
+      onDismissOverlay?: (() => void) | undefined; detailLot?: WorkspaceLot | undefined; detailState: ReactNode; detailFacts: ReactNode; detailHistory?: ReactNode; detailActions: ReactNode;
       reminder?: boolean | undefined; scheduleReminder?: ((days: 1 | 7, expectedVersion: number) => Promise<void>) | undefined; }
   | { mode: "unconnected"; lookupContent: ReactNode }
 );
@@ -90,6 +90,23 @@ export function DateWorkspace(props: DateWorkspaceProps) {
   const [localActiveId, setLocalActiveId] = useState(initialLotId ?? "");
   const activeId = online ? props.selectedId : localActiveId;
   const setActiveId = online ? props.selectLot : setLocalActiveId;
+  const browserRef = useRef<HTMLElement>(null);
+  const listHeading = useRef<HTMLHeadingElement>(null);
+  const returnFocusFrame = useRef(0);
+  useEffect(() => () => window.cancelAnimationFrame(returnFocusFrame.current), []);
+  function closeDetail() {
+    if (online && props.onDismissOverlay) {
+      props.onDismissOverlay();
+      return;
+    }
+    setActiveId("");
+    if (!online) return;
+    returnFocusFrame.current = window.requestAnimationFrame(() => {
+      const rows = browserRef.current?.querySelectorAll<HTMLElement>("[data-date-lot-id]") ?? [];
+      const row = Array.from(rows).find(item => item.dataset.dateLotId === activeId);
+      (row?.querySelector<HTMLButtonElement>(".store-date-lot-open, .store-kph-row-open") ?? listHeading.current)?.focus();
+    });
+  }
   const [scannerOpen, setScannerOpen] = useState(false);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -194,20 +211,30 @@ export function DateWorkspace(props: DateWorkspaceProps) {
     const result = assessment.result;
     const percent = remainingShelfPercent(assessment);
     return <>
-      <section className="store-date-lot-heading" aria-label="Thông tin lô"><h3>{lot.name}</h3><p><span>SKU {lot.sku}</span><span>Lô {lotLabel(lot)}</span></p></section>
+      <section className="store-date-lot-heading" aria-label="Thông tin lô"><h3>{lot.name}</h3><p><span>SKU {lot.sku}</span><span>{online && lot.lotCode === null ? "Chưa có mã lô" : `Lô ${lotLabel(lot)}`}</span></p></section>
       <section className="store-date-milestones" aria-label="Mốc DATE của lô">
-        <div className="store-date-detail-state"><div className="store-date-milestone-labels"><DateGroupChip group={lot.group} /><DateConditionLabel phase={assessment.phase} /><DateProcessingLabel status={lot.status} /></div></div><div className="store-date-detail-metrics"><p className={`store-date-remaining${assessment.phase === "EXPIRED" ? " is-expired" : ""}`}><span>Hạn sử dụng</span><strong>{remainingText(assessment.remainingDays)}</strong></p><p className="store-date-percent" data-tone={getDatePhaseTone(assessment.phase)}><span>HSD còn lại</span><strong>{percent === null ? "Chưa đủ dữ liệu" : `${percent}%`}</strong></p></div><div className="store-date-timeline-content">
+        <div className="store-date-detail-state"><div className="store-date-milestone-labels"><DateGroupChip group={lot.group} /><DateConditionLabel phase={assessment.phase} /><DateProcessingLabel status={lot.status} /></div></div>
+        <div className="store-date-detail-metrics">
+          <p className={`store-date-remaining${assessment.phase === "EXPIRED" ? " is-expired" : ""}`}>
+            <span>{online ? `HSD ${displayDate(lot.date)}` : "Hạn sử dụng"}</span><strong>{remainingText(assessment.remainingDays, online)}</strong>
+          </p>
+          {(!online || percent !== null) && <p className="store-date-percent" data-tone={getDatePhaseTone(assessment.phase)}><span>HSD còn lại</span><strong>{percent === null ? "Chưa đủ dữ liệu" : `${percent}%`}</strong></p>}
+        </div>
+        {online && props.detailFacts}
+        <div className="store-date-timeline-content">
         {result && assessment.nsx ? <>
           <ShelfLifeTimeline nsx={assessment.nsx} hsd={lot.date} today={today} result={result} />
-          <dl className="store-date-milestone-facts"><div><dt>NSX</dt><dd>{formatDisplayDate(assessment.nsx)}</dd></div><div><dt>Cảnh báo</dt><dd>{result.warningDate ? formatDisplayDate(result.warningDate) : "Không áp dụng"}</dd></div><div className={assessment.phase === "EXPIRED" ? "" : "is-primary"}><dt>Hạn lùi</dt><dd>{formatDisplayDate(result.withdrawalDate)}</dd></div><div className={assessment.phase === "EXPIRED" ? "is-expired" : ""}><dt>HSD</dt><dd>{displayDate(lot.date)}</dd></div></dl>
-        </> : <div className="store-date-missing-dates"><p>{assessment.message}</p><dl className="store-date-milestone-facts">{lot.manufactured ? <div><dt>NSX</dt><dd>{lot.manufactured}</dd></div> : null}<div><dt>HSD</dt><dd>{displayDate(lot.date)}</dd></div></dl></div>}
+          <dl className="store-date-milestone-facts"><div><dt>NSX</dt><dd>{formatDisplayDate(assessment.nsx)}</dd></div><div><dt>Cảnh báo</dt><dd>{result.warningDate ? formatDisplayDate(result.warningDate) : "Không áp dụng"}</dd></div><div className={assessment.phase === "EXPIRED" ? "" : "is-primary"}><dt>Hạn lùi</dt><dd>{formatDisplayDate(result.withdrawalDate)}</dd></div>{!online && <div className={assessment.phase === "EXPIRED" ? "is-expired" : ""}><dt>HSD</dt><dd>{displayDate(lot.date)}</dd></div>}</dl>
+        </> : <div className="store-date-missing-dates"><p>{online && !lot.manufactured ? "Thiếu NSX để tính mốc cảnh báo, hạn lùi và tỷ lệ HSD còn lại." : assessment.message}</p>
+          {(!online || lot.manufactured) && <dl className="store-date-milestone-facts">{lot.manufactured ? <div><dt>NSX</dt><dd>{lot.manufactured}</dd></div> : null}{!online && <div><dt>HSD</dt><dd>{displayDate(lot.date)}</dd></div>}</dl>}
+        </div>}
         </div>
       </section>
       {lot.remindOn && lot.status !== "resolved" && (!online || lot.reminderState === "DUE" || lot.reminderState === "SCHEDULED") ? <p className="store-date-remind-note">{online ? (lot.reminderState === "DUE" ? "Đã đến lịch báo lại" : "Báo lại") : (lot.remindOn > today ? "Báo lại" : "Đã đến lịch báo lại")} {formatDisplayDate(lot.remindOn)}</p> : null}
       {lot.kphRecordId ? <p className="store-date-remind-note" role="status">Đã tạo phiếu KPH cho lô này.</p> : null}
       {online && actionNotice ? <p className="store-date-remind-note" role="status">{actionNotice}</p> : null}
       {reminderPicking ? <fieldset className="store-date-reminder-choices" disabled={online && (busy || suspended)}><legend>Báo lại sau</legend>{([1,7] as const).map(days => <label key={days}><input type="radio" name="date-reminder" checked={reminderDays === days} onChange={() => setReminderDays(days)} /><span>{days === 1 ? "Sau 1 ngày" : "Sau 7 ngày"}{!online && <small>{formatDisplayDate(addDays(today, days))}</small>}</span></label>)}</fieldset> : null}
-      {online && props.detailFacts}
+      {online && props.detailHistory}
       <div className="store-sheet-actions">
         {online ? (reminderPicking ? <>
           <Button className="store-button store-date-reminder-cancel" variant="ghost" disabled={busy}
@@ -228,6 +255,12 @@ export function DateWorkspace(props: DateWorkspaceProps) {
       </div>
     </>;
   }
+  const lotSheet = !suspended && <StoreSheet className="store-date-sheet store-date-lot-sheet" open={online ? !!activeId : !!active}
+    onOpenChange={open => { if (!open) closeDetail(); }} title="Chi tiết lô DATE" description="Ngày và trạng thái xử lý của lô">
+    {active ? detail(active) : online ? props.detailState : null}
+  </StoreSheet>;
+  if (online && props.onDismissOverlay) return lotSheet;
+
   return <StorePageLayout className="store-date">
     <StorePageHero className="store-date-search-panel" contentLabel="Tra mã hàng">
       {props.mode === "unconnected" ? <div className="store-date-online-lookup">{props.lookupContent}</div> : online ? <>
@@ -243,11 +276,11 @@ export function DateWorkspace(props: DateWorkspaceProps) {
     </StorePageHero>
     <StorePageSurface className="store-date-workspace" onFocusCapture={revealBelowStickyTabs}>
 
-      <section className="store-date-browser" aria-label="Danh sách lô DATE">
+      <section ref={browserRef} className="store-date-browser" aria-label="Danh sách lô DATE">
         {online && <label className="store-date-search-wrap"><Search className="store-date-search-icon" size={18} aria-hidden="true" /><span className="sr-only">Tìm SKU, tên hàng hoặc lô</span><Input className="store-date-search" placeholder="Mã hàng, tên hoặc lô" maxLength={200} value={props.filters.q ?? ""} onChange={event => props.changeFilters({ q: event.target.value })} /></label>}
         <DateGroupFilter disabled={unconnected || online} groups={unconnected || online ? [] : DEFAULT_DATE_GROUPS} value={groupFilter} onChange={setGroupFilter} />
         <div className="store-date-list-controls store-kph-list-controls">
-          <div className="store-date-list-heading store-list-heading"><h2>Lô DATE</h2><span className="store-date-result-count">{unconnected ? "Chưa kết nối dữ liệu" : online ? (props.total === undefined ? "—" : `${props.total} lô`) : `${visible.length} lô`}</span></div>
+          <div className="store-date-list-heading store-list-heading"><h2 ref={listHeading} tabIndex={online ? -1 : undefined}>Lô DATE</h2><span className="store-date-result-count">{unconnected ? "Chưa kết nối dữ liệu" : online ? (props.total === undefined ? "—" : `${props.total} lô`) : `${visible.length} lô`}</span></div>
           <div className="store-date-toolbar store-kph-list-toolbar">
 
             <button className="store-compact" disabled={unconnected} aria-pressed={attentionOnly} onClick={() => { setAttentionOnly(!attentionOnly); setStatus("all"); }}><TriangleAlert size={20} aria-hidden="true" /><span>Cần chú ý</span><small>{unconnected ? "—" : attentionCount}</small></button>
@@ -319,6 +352,6 @@ export function DateWorkspace(props: DateWorkspaceProps) {
       <p className="store-muted">Thay đổi áp dụng ngay trên các lô phù hợp với mã đang tìm.</p>
       <div className="store-date-filter-footer"><button className="store-date-reset-filter" onClick={() => { if (online) props.changeFilters({ phase: undefined, attentionOnly: false, sort: "default" }); else { setStatus("all"); setAttentionOnly(false); setSort("default"); setPhaseFilter("all"); } }}>Đặt lại bộ lọc</button><Button className="store-button" onClick={() => setFilterOpen(false)}>Xong</Button></div>
     </StoreSheet>}
-    {!suspended && <StoreSheet className="store-date-sheet store-date-lot-sheet" open={online ? !!activeId : !!active} onOpenChange={open => { if (!open) setActiveId(""); }} title="Chi tiết lô DATE" description="Ngày và trạng thái xử lý của lô">{active ? detail(active) : online ? props.detailState : null}</StoreSheet>}
+    {lotSheet}
   </StorePageLayout>;
 }

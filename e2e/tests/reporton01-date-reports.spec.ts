@@ -34,8 +34,9 @@ test("opens the notified lot and freezes its quantity in a period report", async
   const detail = page.getByRole("dialog",{name:"Chi tiết lô DATE"});
   await expect(detail).toContainText(input.lotCode);
   await page.keyboard.press("Escape");
+  await expect(notice).toBeFocused();
   await page.getByRole("link", {name:"Trang chủ", exact:true}).filter({visible:true}).first().click();
-  await page.getByRole("button", {name:"Báo cáo", exact:true}).click();
+  await page.getByRole("button", {name:"Báo cáo kỳ", exact:true}).click();
   await page.getByRole("button",{name:"Hàng cần chú ý"}).click();
   await page.getByRole("textbox",{name:"Tìm lô",exact:true}).fill(sku);
   await expect(page.getByRole("checkbox")).toHaveCount(1);

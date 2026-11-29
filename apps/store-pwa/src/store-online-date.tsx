@@ -16,7 +16,14 @@ import { KphCreateButton } from "./store-kph-create-button";
 import { KphCreateControl, type KphCreateHandle } from "./store-kph-create-control";
 import type { CreatedRecordDraft } from "./create-record-dialog";
 
-type Props = ComponentProps<typeof StoreBarcodeLookup> & { api: DateApi; verifiedAt: number; csrf: string; profile?: import("./store-profile").StoreProfile; initialLotId?: string | undefined; onInitialLotConsumed?: (() => void) | undefined };
+type Props = ComponentProps<typeof StoreBarcodeLookup> & {
+  api: DateApi;
+  verifiedAt: number;
+  csrf: string;
+  profile?: import("./store-profile").StoreProfile;
+  initialPhase?: "EXPIRED" | undefined;
+  lotOverlay?: { id: string; onClose: () => void } | undefined;
+};
 const queryOptions = { retry: false, gcTime: 0, refetchOnWindowFocus: false } as const;
 
 function row(lot: DateLot): WorkspaceLot {
@@ -31,33 +38,36 @@ export function StoreOnlineDate({ suspended = false, verifiedAt, api, storeId, u
   const access = useQuery({ ...queryOptions, queryKey: ["date-access", userId, storeId, verifiedAt],
     queryFn: ({ signal }) => api.listStores(signal), enabled: !suspended, placeholderData: keepPreviousData });
   const capabilities = !access.isError && access.data?.find(store => store.id === storeId)?.capabilities;
-  const expired = access.error instanceof OnlineApiError && access.error.status === 401;
+  const expired = access.error instanceof OnlineApiError && (access.error.status === 401 || access.error.status === 403);
   const expiredRefresh = useRef(false);
   useEffect(() => {
     if (expired && !expiredRefresh.current) { expiredRefresh.current = true; lookup.onSessionExpired(); }
     else if (!expired) expiredRefresh.current = false;
   }, [expired, lookup.onSessionExpired]);
   if (!capabilities || !capabilities.includes("VIEW")) {
+    const feedback = access.isError ? <div role="alert">Chưa tải được quyền DATE. <Button onClick={() => void access.refetch()}>Thử lại</Button></div>
+      : <p role="status">{access.isPending ? "Đang tải quyền DATE…" : "Tài khoản chưa có quyền xem DATE tại cửa hàng này."}</p>;
+    if (lookup.lotOverlay) {
+      return !suspended && <StoreSheet open onOpenChange={open => { if (!open) lookup.lotOverlay?.onClose(); }}
+        className="store-date-sheet store-date-lot-sheet" title="Chi tiết lô DATE" description="Quyền xem lô DATE">{feedback}</StoreSheet>;
+    }
     return <StorePageLayout className="store-date"><StorePageHero /><StorePageSurface className="store-date-workspace">
-      <h2>Lô DATE</h2>
-      {access.isError ? <div role="alert">Chưa tải được quyền DATE. <Button onClick={() => void access.refetch()}>Thử lại</Button></div>
-        : <p role="status">{access.isPending ? "Đang tải quyền DATE…" : "Tài khoản chưa có quyền xem DATE tại cửa hàng này."}</p>}
+      <h2>Lô DATE</h2>{feedback}
     </StorePageSurface></StorePageLayout>;
   }
   return <DateRecords key={`${userId}:${storeId}`} {...lookup} api={api} userId={userId} storeId={storeId} csrf={csrf}
-    initialLotId={lookup.initialLotId} onInitialLotConsumed={lookup.onInitialLotConsumed}
     suspended={suspended || access.isPlaceholderData} create={capabilities.includes("CREATE")} update={capabilities.includes("UPDATE")} reminder={capabilities.includes("REMIND")}
     process={capabilities.includes("PROCESS") && kphCreate} {...(lookup.profile ? { profile: lookup.profile } : {})} />;
 }
 
-function DateRecords({ api, storeId, userId, csrf, suspended, create, update, reminder, process, profile, initialLotId, onInitialLotConsumed, ...lookup }: Omit<Props, "verifiedAt"> & { create: boolean; update: boolean; reminder: boolean; process: boolean }) {
+function DateRecords({ api, storeId, userId, csrf, suspended, create, update, reminder, process, profile, initialPhase, lotOverlay, ...lookup }: Omit<Props, "verifiedAt"> & { create: boolean; update: boolean; reminder: boolean; process: boolean }) {
   const client = useQueryClient();
   const rootKey = ["date-lots", userId, storeId];
   const businessToday = useBusinessDate();
   const previousBusinessToday = useRef(businessToday);
-  const [filters, setFilters] = useState<DateFilters>({ q: "", page: 1 });
-  const [selectedId, selectLot] = useState("");
-  const initialTargetApplied = useRef(false);
+  const [filters, setFilters] = useState<DateFilters>(() => ({ q: "", page: 1, ...(initialPhase ? { phase: initialPhase, sort: "expiry" } : {}) }));
+  const [activeId, selectLot] = useState("");
+  const selectedId = lotOverlay?.id ?? activeId;
   const [editor, setEditor] = useState<"create" | DateLot | null>(null);
   const [notice, setNotice] = useState("");
   const [typeChoice, setTypeChoice] = useState<DateLotDetail | null>(null);
@@ -66,15 +76,9 @@ function DateRecords({ api, storeId, userId, csrf, suspended, create, update, re
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const list = useQuery({ ...queryOptions, queryKey: [...rootKey, "list", filters],
-    queryFn: ({ signal }) => api.list(storeId, filters, signal), enabled: !suspended });
+    queryFn: ({ signal }) => api.list(storeId, filters, signal), enabled: !suspended && !lotOverlay });
   const detail = useQuery({ ...queryOptions, queryKey: [...rootKey, "detail", selectedId],
     queryFn: ({ signal }) => api.detail(storeId, selectedId, signal), enabled: !!selectedId && !suspended });
-  useEffect(() => {
-    if (!initialLotId || initialTargetApplied.current) return;
-    initialTargetApplied.current = true;
-    selectLot(initialLotId);
-    onInitialLotConsumed?.();
-  }, [initialLotId, onInitialLotConsumed]);
   useEffect(() => {
     if (previousBusinessToday.current === businessToday) return;
     previousBusinessToday.current = businessToday;
@@ -119,6 +123,9 @@ function DateRecords({ api, storeId, userId, csrf, suspended, create, update, re
     await client.invalidateQueries({ queryKey: rootKey });
     await client.invalidateQueries({ queryKey: ["date-suggestions", userId, storeId] });
   }
+  function refreshLists() {
+    return client.invalidateQueries({ queryKey: rootKey, predicate: query => query.queryKey[3] !== "detail" });
+  }
   const mayEdit = update && selected?.processingStatus === "OPEN";
   function openProcessor(lot: DateLotDetail, kind: KphKind) {
     setTypeChoice(null); setProcessing(lot);
@@ -140,7 +147,7 @@ function DateRecords({ api, storeId, userId, csrf, suspended, create, update, re
         setProcessing(null);
       }
       try {
-        await client.invalidateQueries({ queryKey: [...rootKey, "list"] });
+        await refreshLists();
         const refreshed = await detail.refetch();
         if (refreshed.isError) throw refreshed.error;
         if (mounted.current) setNotice("Đã gửi phiếu KPH và tải lại lô DATE.");
@@ -158,7 +165,7 @@ function DateRecords({ api, storeId, userId, csrf, suspended, create, update, re
     try {
       const updated = await api.scheduleReminder(storeId, source.id, { expectedVersion, afterDays: days }, csrf);
       client.setQueryData([...rootKey, "detail", source.id], updated);
-      await client.invalidateQueries({ queryKey: [...rootKey, "list"] });
+      await refreshLists();
     } catch (error) {
       if (error instanceof OnlineApiError && error.status === 409) {
         const refreshed = await detail.refetch({ cancelRefetch: false });
@@ -171,19 +178,26 @@ function DateRecords({ api, storeId, userId, csrf, suspended, create, update, re
   }
   return <>
     <DateWorkspace mode="online" suspended={!!suspended} lots={page?.items.map(row) ?? []}
+      today={(page?.businessDate ?? businessToday) as LocalDate} onDismissOverlay={lotOverlay?.onClose}
       filters={filters} changeFilters={changeFilters} total={page?.totalItems} attentionCount={page?.attentionCount}
       lookupContent={<StoreBarcodeLookup {...lookup} userId={userId} storeId={storeId} suspended={!!suspended} />}
       onCreate={create ? () => { setNotice(""); setEditor("create"); } : undefined}
-      initialLotId={initialLotId} selectLot={selectLot} selectedId={editor ? "" : selectedId} detailLot={selected && row(selected)}
+      selectLot={selectLot} selectedId={editor ? "" : selectedId} detailLot={selected && row(selected)}
       listState={list.isError ? <div role="alert">Chưa tải được danh sách lô DATE. <Button onClick={() => void list.refetch()}>Thử lại</Button></div>
         : list.isPending ? <p role="status">Đang tải lô DATE…</p> : notice && <p role="status">{notice}</p>}
-      detailState={detail.isError ? <div role="alert">Chưa tải được chi tiết lô. <Button onClick={() => void detail.refetch()}>Thử lại</Button></div> : <p role="status">Đang tải chi tiết…</p>}
+      detailState={detail.isError ? <>
+        {lotOverlay && !denied && notice && <p role="status">{notice}</p>}
+        <div role="alert">Chưa tải được chi tiết lô. <Button onClick={() => void detail.refetch()}>Thử lại</Button></div>
+      </> : <p role="status">Đang tải chi tiết…</p>}
       detailFacts={selected && <>
         <dl className="store-date-milestone-facts" aria-label="Số lượng theo dõi">
-          <div><dt>Đang theo dõi</dt><dd>{selected.trackedQuantity} {selected.unit}</dd></div>
-          <div><dt>Đã xử lý</dt><dd>{selected.processedQuantity} {selected.unit}</dd></div>
-          <div><dt>Còn lại</dt><dd>{selected.remainingQuantity} {selected.unit}</dd></div>
+          <div><dt>Còn theo dõi</dt><dd>{selected.remainingQuantity.replace(".", ",")} {selected.unit}</dd></div>
+          <div><dt>Đã xử lý</dt><dd>{selected.processedQuantity.replace(".", ",")} {selected.unit}</dd></div>
+          <div><dt>Tổng theo dõi</dt><dd>{selected.trackedQuantity.replace(".", ",")} {selected.unit}</dd></div>
         </dl>
+        {lotOverlay && notice && <p role="status">{notice}</p>}
+      </>}
+      detailHistory={selected && <>
         {selected.processingHistory.length > 0 && <section className="store-date-processing-history" aria-label="Lịch sử xử lý">
           <h3>Lịch sử xử lý KPH</h3>
           <ol>{selected.processingHistory.map(receipt => <li key={receipt.recordId}>

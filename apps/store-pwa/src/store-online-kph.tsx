@@ -27,12 +27,12 @@ type Filters = { kind: KphKind; approval: "ALL" | ApprovalStatus; from: string; 
 const defaults: Filters = { kind: "TPTS", approval: "ALL", from: "", to: "", sort: "newest", direction: "descending" };
 function iso(value: string) { try { return value ? parseDisplayDate(value) : undefined; } catch { return null; } }
 
-export function StoreOnlineKph({ suspended = false, userId, storeId, loadHistory, createRecord, lookupBarcode, profile, canCreate = false, reviewRecord, prepareExport, canReview = false, canExport = false, onSessionExpired }: {
+export function StoreOnlineKph({ suspended = false, userId, storeId, loadHistory, createRecord, lookupBarcode, profile, canCreate = false, reviewRecord, prepareExport, canReview = false, canExport = false, initialApproval = "ALL", onSessionExpired }: {
   suspended?: boolean; userId: string; storeId: string; loadHistory: StoreSessionGateway["loadHistory"]; onSessionExpired: () => void;
   createRecord?: StoreSessionGateway["createRecord"]; lookupBarcode?: StoreSessionGateway["lookupBarcode"];
   profile?: StoreProfile; canCreate?: boolean;
   reviewRecord?: StoreSessionGateway["reviewRecord"]; prepareExport?: StoreSessionGateway["prepareExport"];
-  canReview?: boolean; canExport?: boolean;
+  canReview?: boolean; canExport?: boolean; initialApproval?: Filters["approval"];
 }) {
   const id = useId();
   const client = useQueryClient();
@@ -71,7 +71,7 @@ export function StoreOnlineKph({ suspended = false, userId, storeId, loadHistory
     catch (error) { if (error instanceof OnlineApiError && (error.status === 401 || error.status === 403)) onSessionExpired(); throw error; }
   }, [lookupBarcode, storeId, onSessionExpired]);
   const desktop = useStoreDesktopLayout();
-  const [filters, setFilters] = useState(defaults);
+  const [filters, setFilters] = useState<Filters>(() => ({ ...defaults, approval: initialApproval }));
   const [collapsed, setCollapsed] = useState<string[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [image, setImage] = useState<EvidencePhotoView | null>(null);
