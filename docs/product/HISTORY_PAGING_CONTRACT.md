@@ -76,7 +76,8 @@ trang. Pilot local-only theo ADR-0002 giữ nguyên authority và hành vi hiệ
 - Frontend test query key/request, reset state, append/whole-day selection, cancellation, counts,
   loading/error và Pilot regression.
 - Browser backend thật kiểm desktop/mobile đổi filter/sort/page, quay lại không
-  trùng/mất và thao tác chỉ tác động selection trang hiện tại.
+  trùng/mất, giữ selection khi tải thêm, chọn đủ ngày trong giới hạn và đặt lại
+  selection khi đổi loại phiếu hoặc bộ lọc.
 
 ## Ngoài phạm vi
 

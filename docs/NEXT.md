@@ -1,7 +1,14 @@
 # Công việc kế tiếp
 
-Candidate REPORTON01 đã gom DATE, Thông báo và Báo cáo kỳ trên nhánh `store-app/reporton01-date-snapshots`. [Bàn giao và kiểm kỹ thuật](delivery/reporton01-date-snapshots.md) · [Store local](http://127.0.0.1:4788/).
+Candidate local FUNC01 lấy SHIFT01 `4b81461` làm base.
+[Bàn giao có URL, fixture và kết quả](delivery/func01-functional-handoff/handoff.md).
 
-1. Test chung cùng SHA trên Alpha, Delta và Beta khi có môi trường. Chọn cửa hàng, mở một thông báo tới đúng lô, rồi tạo báo cáo tuần hoặc tháng có lô đó. Đổi lượng nguồn, mở lại bản đã lưu và kiểm lượng tại ngày chốt. Đổi cửa hàng để kiểm lịch sử tương ứng. Dùng dữ liệu tổng hợp.
-2. Owner kiểm camera, bàn phím, safe area và quay lại form trên iPhone thật. So phiếu KPH giữa Store và Admin theo vai CHAIN01 và xem file xuất trong Excel thực.
-3. Trước rollout còn restore và deployment profile. C02 catalog publish là slice riêng. [Hợp đồng phân quyền KPH](product/KPH_APPROVAL_SCOPE.md) · [Bàn giao KPH](delivery/kphon04-review-export/handoff.md).
+1. Owner thử ngắn trên Store/Admin cùng candidate, tập trung đường đi–về của
+   DATE/Báo cáo, camera/quyền hệ điều hành, bản nháp khi gián đoạn trên iPhone
+   thật và tính dễ đọc/in workbook KPH. Ghi vướng mắc theo vai, màn và thao tác.
+2. Dựa trên kết quả, thử có chọn lọc phần resume focus UI10. Chỉ mở thay đổi
+   sidebar/recent theo vai hoặc Admin landing khi có xác nhận phạm vi. Giữ
+   policy CHAIN01, selection D01 và snapshot DATE trong mọi tối ưu giao diện.
+3. Chốt revision tích hợp riêng. Kiểm Alpha/Delta/Beta, restore DB cùng ảnh
+   private, profile/storage/retention trên môi trường đích. C02 cần quyết định
+   primary supplier và publish. Pages cutover thuộc bước triển khai riêng.

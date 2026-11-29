@@ -1,6 +1,12 @@
 # Trạng thái hiện tại
 
-Ngày 22/11/2026, nhánh bàn giao backend là `store-app/ui09-restored-baseline`. Nhánh gom hai dòng công việc cùng xuất phát từ `main` local `2d1536f`.
+Candidate local FUNC01 xuất phát từ SHIFT01 `4b81461`, trên nhánh
+`store-app/func01-functional-handoff`. Store và Admin cùng dùng backend build
+từ source và PostgreSQL fixture V13. KPH, DATE, Thông báo và Báo cáo kỳ là các
+luồng online của candidate. [Kiểm tính năng và bàn giao](delivery/func01-functional-handoff/handoff.md).
+
+Checkpoint 22/11/2026 ở `store-app/ui09-restored-baseline` đã gom hai dòng
+công việc cùng xuất phát từ `main` local `2d1536f`.
 
 | Nguồn | Phần giữ trên candidate |
 | --- | --- |

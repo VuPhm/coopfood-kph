@@ -32,10 +32,10 @@ describe("DATE actions use real KPH form",()=>{
   it("does not acknowledge before a reminder is confirmed and supports a week",()=>{
     const save=vi.fn();render(<Workspace save={save}/>);
     fireEvent.click(screen.getByRole("button",{name:/Bánh quy/}));fireEvent.click(screen.getByRole("button",{name:"Ghi nhận"}));
-    fireEvent.click(screen.getByRole("radio",{name:/1 tuần/}));
+    fireEvent.click(screen.getByRole("radio",{name:/Sau 7 ngày/}));
     fireEvent.click(screen.getByRole("button",{name:"Hủy"}));
     expect(document.querySelector('.store-date-lot [data-processing-status]')).toHaveAttribute('data-processing-status','open');
-    fireEvent.click(screen.getByRole("button",{name:"Ghi nhận"}));fireEvent.click(screen.getByRole("radio",{name:/1 tuần/}));fireEvent.click(screen.getByRole("button",{name:"Hẹn báo lại"}));
+    fireEvent.click(screen.getByRole("button",{name:"Ghi nhận"}));fireEvent.click(screen.getByRole("radio",{name:/Sau 7 ngày/}));fireEvent.click(screen.getByRole("button",{name:"Hẹn báo lại"}));
 
     expect(screen.getByText(/Báo lại 23\/11\/2026/)).toBeInTheDocument();expect(save).not.toHaveBeenCalled();
   });

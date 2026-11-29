@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Button, Field, Input } from "@coopfood-kph/ui";
 import { ChevronRight, FileCheck2, FileText, History, TriangleAlert } from "lucide-react";
@@ -26,7 +26,21 @@ const presets = [
 ] as const;
 type Props = { userId: string; storeId: string; gateway: StoreSessionGateway; csrf: string;
   suspended: boolean; verifiedAt: number; refreshScope: () => void };
-type Mode = "menu" | "source" | "history" | "document";
+type ReportPosition = { search: string; page: number };
+type ReportView = ReportPosition & (
+  | { mode: "menu" }
+  | { mode: "source"; preset: ReportPreset }
+  | { mode: "history" }
+  | { mode: "document"; document: ReportSummary }
+);
+const firstPage = { page: 1, search: "" };
+const menu: ReportView = { mode: "menu", ...firstPage };
+const historyField = "storeReportView";
+
+function reportHistoryKey(): string | undefined {
+  const key = window.history.state?.[historyField];
+  return typeof key === "string" ? key : undefined;
+}
 const dateLabel = (value: string) => formatDisplayDate(value as LocalDate);
 const qty = (value: string, unit: string) => value.replace(".", ",") + " " + unit;
 
@@ -43,17 +57,18 @@ export function StoreOnlineReports(props: Props) {
       <div role="alert">Chưa tải được quyền báo cáo. <Button onClick={() => void scope.refetch()}>Thử lại</Button></div> :
       <p role="status">Tài khoản chưa có quyền báo cáo tại cửa hàng này.</p>}
   </StorePageSurface></StorePageLayout>;
-  return <ReportWorkspace {...props} suspended={verifying}/>;
+  return <ReportWorkspace key={`${userId}:${storeId}`} {...props} suspended={verifying}/>;
 }
 
 function ReportWorkspace({ userId, storeId, gateway, csrf, suspended, refreshScope }: Props) {
-  const [mode,setMode] = useState<Mode>("menu");
-  const [preset,setPreset] = useState<ReportPreset>("all");
+  const [view, setView] = useState<ReportView>(menu);
+  const views = useRef(new Map<string, ReportView>());
+  const backPending = useRef(false);
+  const { mode, search, page } = view;
+  const preset = view.mode === "source" ? view.preset : "all";
+  const document = view.mode === "document" ? view.document : undefined;
   const [selected,setSelected] = useState(new Map<string,number>());
-  const [document,setDocument] = useState<ReportSummary>();
   const [kind,setKind] = useState<"month"|"week">("month");
-  const [search,setSearch] = useState("");
-  const [page,setPage] = useState(1);
   const [title,setTitle] = useState("");
   const [confirmation,setConfirmation] = useState<{period:ReturnType<typeof presetPeriod>; date:LocalDate}>();
   const [naming,setNaming] = useState(false);
@@ -80,9 +95,45 @@ function ReportWorkspace({ userId, storeId, gateway, csrf, suspended, refreshSco
   const period = asOf && presetPeriod(kind,asOf);
   const pages = active.data?.totalPages ?? 0;
 
-  function navigate(next: Mode) {
-    setMode(next); setPage(1); setSearch(""); setError(""); setNaming(false);
-    window.scrollTo({ top:0, behavior:"instant" });
+  const showView = useCallback((next: ReportView) => {
+    setView(next);
+    setError("");
+    setNaming(false);
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, []);
+  useEffect(() => {
+    function restoreView() {
+      backPending.current = false;
+      if (window.location.hash !== "#reports") return;
+      const key = reportHistoryKey();
+      showView((key && views.current.get(key)) || menu);
+    }
+    window.addEventListener("popstate", restoreView);
+    return () => window.removeEventListener("popstate", restoreView);
+  }, [showView]);
+
+  function navigate(next: ReportView, action: "pushState" | "replaceState" = "pushState") {
+    const previousKey = reportHistoryKey();
+    const previous = previousKey && views.current.get(previousKey);
+    // A new branch discards forward entries. Only the parent and its child are needed.
+    views.current.clear();
+    if (action === "pushState" && previousKey && previous) views.current.set(previousKey, previous);
+    // Only an opaque key belongs in browser history. Private report data lives in this scoped mount.
+    const key = crypto.randomUUID();
+    views.current.set(key, next);
+    window.history[action]({ ...window.history.state, [historyField]: key }, "");
+    showView(next);
+  }
+  function back() {
+    if (backPending.current) return;
+    backPending.current = true;
+    window.history.back();
+  }
+  function updatePosition(change: Partial<ReportPosition>) {
+    const next = { ...view, ...change };
+    const key = reportHistoryKey();
+    if (key && views.current.has(key)) views.current.set(key, next);
+    setView(next);
   }
   function toggle(id: string, version: number) {
     setSelected(previous => {
@@ -97,13 +148,16 @@ function ReportWorkspace({ userId, storeId, gateway, csrf, suspended, refreshSco
     const body = { title:title.trim(), periodStart:confirmation.period.start, periodEnd:confirmation.period.end, items };
     const signature = JSON.stringify(body);
     if (attempt.current.signature!==signature) attempt.current={signature,key:crypto.randomUUID()};
+    const composerKey = reportHistoryKey();
     setSaving(true); setError("");
     try {
       const saved = await api.create(storeId,body,attempt.current.key,csrf);
-      if (!alive.current) return;
-      setDocument(saved); setSelected(new Map()); navigate("document");
+      if (!alive.current || composerKey !== reportHistoryKey()) return;
+      setSelected(new Map());
+      navigate({ mode: "history", ...firstPage }, "replaceState");
+      navigate({ mode: "document", document: saved, ...firstPage });
     } catch (reason) {
-      if (!alive.current) return;
+      if (!alive.current || composerKey !== reportHistoryKey()) return;
       if (reason instanceof OnlineApiError && [401,403].includes(reason.status ?? 0)) {
         setNaming(false); refreshScope(); return;
       }
@@ -114,13 +168,13 @@ function ReportWorkspace({ userId, storeId, gateway, csrf, suspended, refreshSco
     } finally { if (alive.current) setSaving(false); }
   }
   const heading = mode==="menu" ? "Chọn báo cáo" : mode==="history" ? "Lịch sử báo cáo" : mode==="source" ? currentTitle : document?.title;
-  const back = () => navigate(mode==="document" ? "history" : "menu");
-  const changeSearch = (value:string) => { setPage(1); setSearch(value); };
+  const changeSearch = (value: string) => updatePosition({ page: 1, search: value });
   const lotRows = mode==="source" ? source.data?.items : rows.data?.items;
   let content: ReactNode;
   if (mode==="menu") content = <section className="report-type-list" aria-label="Loại báo cáo">
     {presets.map(({id,title:label,icon:Icon,tone}) => <button key={id} data-report-tone={tone} className="report-type-card" onClick={()=>{
-      setPreset(id); setTitle(label); setSelected(new Map()); attempt.current={signature:"",key:""}; navigate("source");
+      setTitle(label); setSelected(new Map()); attempt.current={signature:"",key:""};
+      navigate({ mode: "source", preset: id, ...firstPage });
     }}><span className="report-type-icon"><Icon aria-hidden="true"/></span><strong>{label}</strong><ChevronRight aria-hidden="true"/></button>)}
   </section>;
   else content = <>
@@ -143,15 +197,15 @@ function ReportWorkspace({ userId, storeId, gateway, csrf, suspended, refreshSco
       active.isPending ? <p role="status">Đang tải…</p> : active.data?.totalItems===0 ?
       <p role="status">{mode==="history" && !search ? "Chưa có báo cáo đã lưu." : "Không tìm thấy mục phù hợp."}</p> :
       mode==="history" ? <section className="report-history-list" aria-label="Báo cáo đã tạo">{history.data?.items.map(report=>
-        <button key={report.id} className="report-history-card" onClick={()=>{setDocument(report); navigate("document");}}>
+        <button key={report.id} className="report-history-card" onClick={() => navigate({ mode: "document", document: report, ...firstPage })}>
           <span className="report-type-icon"><FileText aria-hidden="true"/></span><div><strong>{report.title}</strong>
           <p>{dateLabel(report.periodStart)} – {dateLabel(report.periodEnd)}</p><small>Chốt {dateLabel(report.asOf)} · {report.rowCount} lô</small></div><ChevronRight aria-hidden="true"/></button>)}</section> :
       <section aria-label={mode==="source" ? "Danh mục lô" : "Lô đã chốt"}>{lotRows?.map(lot=><ReportLotRow key={lot.id} lot={lot} date={asOf!}
         {...(mode==="source" ? { checked:selected.has(lot.id), toggle:()=>toggle(lot.id,lot.version) } : {})}/>)}</section>}
     {page>1 || pages>1 ? <nav aria-label="Phân trang báo cáo" className="report-online-paging">
-      <Button variant="secondary" disabled={page<=1} onClick={()=>setPage(page-1)}>Trang trước</Button>
+      <Button variant="secondary" disabled={page<=1} onClick={() => updatePosition({ page: page - 1 })}>Trang trước</Button>
       <span>Trang {page}{pages>0 && " / "+pages}</span>
-      <Button variant="secondary" disabled={page>=pages} onClick={()=>setPage(page+1)}>Trang sau</Button></nav> : null}
+      <Button variant="secondary" disabled={page>=pages} onClick={() => updatePosition({ page: page + 1 })}>Trang sau</Button></nav> : null}
     {mode==="source" && <StoreActionDock label="Thao tác báo cáo" summary={<span aria-live="polite">{selected.size ? selected.size+" lô đã chọn" : "Chọn lô cần báo cáo"}</span>}>
       <Button disabled={!selected.size || selected.size>1000 || !period || source.isError}
         onClick={()=>{ if (period && asOf) { setConfirmation({period,date:asOf}); setNaming(true); } }}>Tạo bản báo cáo</Button>
@@ -163,7 +217,7 @@ function ReportWorkspace({ userId, storeId, gateway, csrf, suspended, refreshSco
     <StorePageSurface className="store-report-page-cap"><div className="date-report report-hub">
       {suspended || denied ? <p role="status">Đang xác minh quyền báo cáo…</p> : <>
         {mode==="menu" && <header className="date-report-heading"><div><h2>Loại báo cáo</h2></div>
-          <button className="report-history-entry" onClick={()=>navigate("history")}><History size={18} aria-hidden="true"/>Lịch sử</button></header>}
+          <button className="report-history-entry" onClick={() => navigate({ mode: "history", ...firstPage })}><History size={18} aria-hidden="true"/>Lịch sử</button></header>}
         {error && !naming && <p role="alert">{error}</p>}{content}</>}
     </div></StorePageSurface>
     <StoreSheet open={naming && !suspended && !denied} onOpenChange={open=>{if (!saving) setNaming(open);}} title="Tạo báo cáo" description={confirmation ? periodLabel(confirmation.period) : ""}>

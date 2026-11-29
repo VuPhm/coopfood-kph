@@ -37,7 +37,12 @@ test("opens the notified lot and freezes its quantity in a period report", async
   await expect(notice).toBeFocused();
   await page.getByRole("link", {name:"Trang chủ", exact:true}).filter({visible:true}).first().click();
   await page.getByRole("button", {name:"Báo cáo kỳ", exact:true}).click();
-  await page.getByRole("button",{name:"Hàng cần chú ý"}).click();
+  const attentionPreset = page.getByRole("button", {name:"Hàng cần chú ý"});
+  await attentionPreset.click();
+  await expect(page.getByRole("textbox", {name:"Tìm lô", exact:true})).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("heading", {name:"Loại báo cáo", exact:true})).toBeVisible();
+  await attentionPreset.click();
   await page.getByRole("textbox",{name:"Tìm lô",exact:true}).fill(sku);
   await expect(page.getByRole("checkbox")).toHaveCount(1);
   await page.getByRole("button",{name:"Chọn trang này"}).click();
@@ -61,6 +66,8 @@ test("opens the notified lot and freezes its quantity in a period report", async
   await sheet.getByRole("button",{name:"Lưu báo cáo"}).click();
   await expect(page.getByRole("heading",{name:title,exact:true})).toBeVisible();
   await expect(page.getByText("1 lô · Còn theo dõi 0 EA · 1,2345 kg", {exact:true})).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("heading", {name:"Lịch sử báo cáo", exact:true})).toBeVisible();
   const updated = await page.request.patch(lots+"/"+lot.id, {headers,
     data:{...input,trackedQuantity:"2.5",expectedVersion:lot.version,reason:"Kiểm lại lượng fixture"}});
   expect(updated.status()).toBe(200);
@@ -70,6 +77,12 @@ test("opens the notified lot and freezes its quantity in a period report", async
   await page.getByRole("textbox",{name:"Tìm báo cáo",exact:true}).fill(title);
   await page.getByRole("button",{name:new RegExp(title)}).click();
   await expect(page.getByText("1 lô · Còn theo dõi 0 EA · 1,2345 kg", {exact:true})).toBeVisible();
+  const historySearch = page.getByRole("textbox", {name:"Tìm báo cáo", exact:true});
+  await page.goBack();
+  await expect(historySearch).toHaveValue(title);
+  await page.getByRole("button",{name:new RegExp(title)}).click();
+  await page.getByRole("button",{name:"Về lịch sử",exact:true}).filter({visible:true}).click();
+  await expect(historySearch).toHaveValue(title);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await page.screenshot({path:info.outputPath("report-saved.png")});
 });
