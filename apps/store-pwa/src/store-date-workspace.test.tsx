@@ -23,7 +23,7 @@ describe("DATE food-kind workspace", () => {
     const lot = { ...mockDateLots[0]!, remindOn: null, reminderState: "NONE" as const, version: 4 };
     render(<ControlledDateWorkspace mode="online" today="2026-10-07" lots={[lot]} lookupContent={null} suspended={false}
       total={1} attentionCount={0} listState={null} footer={null} filters={{ q: "", page: 1 }} changeFilters={vi.fn()}
-      selectLot={vi.fn()} selectedId="C24-118" detailLot={lot} detailState={null} detailFacts={null} detailActions={null}
+      selectLot={vi.fn()} selectedId="C24-118" detailLot={lot} detailState={null} detailActions={null}
       reminder={true} scheduleReminder={scheduleReminder} />);
     fireEvent.click(await screen.findByRole("button", { name: "Hẹn nhắc" }));
     fireEvent.click(screen.getByLabelText("Sau 7 ngày"));
@@ -39,7 +39,7 @@ describe("DATE food-kind workspace", () => {
     const lot = { ...mockDateLots[0]!, remindOn: "2027-01-04" as const, reminderState: "DUE" as const, version: 4 };
     render(<ControlledDateWorkspace mode="online" today="2026-10-07" lots={[lot]} lookupContent={null} suspended={false}
       total={1} attentionCount={1} listState={null} footer={null} filters={{ q: "", page: 1 }} changeFilters={vi.fn()}
-      selectLot={vi.fn()} selectedId="C24-118" detailLot={lot} detailState={null} detailFacts={null} detailActions={null}
+      selectLot={vi.fn()} selectedId="C24-118" detailLot={lot} detailState={null} detailActions={null}
       reminder={true} scheduleReminder={vi.fn().mockResolvedValue(undefined)} />);
     expect(await screen.findAllByText("Đã đến lịch báo lại 04/01/2027")).toHaveLength(2);
   });

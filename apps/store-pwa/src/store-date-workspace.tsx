@@ -22,7 +22,7 @@ import { DateConditionLabel, DateProcessingLabel, getDatePhaseTone } from "./sto
 import { ShelfLifeTimeline } from "./store-shelf-timeline";
 import { mockBarcodeLookup, mockCatalogProducts, mockProductMetadata, mockProfile, type MockDateLot, type MockDateLotStatus } from "./store-app-mock";
 
-import type { DateFilters } from "./date-api";
+import type { DateFilters, DateLot } from "./date-api";
 
 export type WorkspaceLot = MockDateLot & { lotCode?: string | null; reminderState?: "NONE" | "SCHEDULED" | "DUE"; version?: number };
 const lotLabel = (lot: WorkspaceLot) => lot.lotCode === undefined ? lot.id : lot.lotCode ?? "—";
@@ -49,13 +49,15 @@ function remainingText(remaining: number | null, online: boolean) {
 }
 
 const EMPTY_DATE_LOTS: MockDateLot[] = [];
+type LotMonitoring = Pick<DateLot, "remainingQuantity" | "processedQuantity" | "trackedQuantity" | "unit">;
 type DateWorkspaceProps = { today?: LocalDate; initialLotId?: string | undefined } & (
   | { mode?: "prototype"; lots: MockDateLot[]; onLotsChange: (lots: MockDateLot[]) => void; onCreateKph: (draft: CreatedRecordDraft) => Promise<string> }
   | { mode: "online"; lots: WorkspaceLot[]; lookupContent: ReactNode; suspended: boolean;
       total?: number | undefined; attentionCount?: number | undefined; listState: ReactNode; footer: ReactNode;
       filters: DateFilters; changeFilters: (change: DateFilters) => void;
       onCreate?: (() => void) | undefined; selectLot: (id: string) => void; selectedId: string;
-      onDismissOverlay?: (() => void) | undefined; detailLot?: WorkspaceLot | undefined; detailState: ReactNode; detailFacts: ReactNode; detailHistory?: ReactNode; detailActions: ReactNode;
+      onDismissOverlay?: (() => void) | undefined; detailLot?: WorkspaceLot | undefined; detailState: ReactNode;
+      detailMonitoring?: LotMonitoring | undefined; detailNotice?: string | undefined; detailHistory?: ReactNode; detailActions: ReactNode;
       reminder?: boolean | undefined; scheduleReminder?: ((days: 1 | 7, expectedVersion: number) => Promise<void>) | undefined; }
   | { mode: "unconnected"; lookupContent: ReactNode }
 );
@@ -210,17 +212,34 @@ export function DateWorkspace(props: DateWorkspaceProps) {
     const assessment = assessDateLot(lot, today);
     const result = assessment.result;
     const percent = remainingShelfPercent(assessment);
+    const monitoring = online ? props.detailMonitoring : undefined;
     return <>
       <section className="store-date-lot-heading" aria-label="Thông tin lô"><h3>{lot.name}</h3><p><span>SKU {lot.sku}</span><span>{online && lot.lotCode === null ? "Chưa có mã lô" : `Lô ${lotLabel(lot)}`}</span></p></section>
+      {online && <dl className="store-date-quick-facts" aria-label="Hạn sử dụng và lượng còn theo dõi">
+        <div className={assessment.phase === "EXPIRED" ? "is-expired" : undefined}>
+          <dt>HSD</dt>
+          <dd><time dateTime={lot.date}>{displayDate(lot.date)}</time><small>{remainingText(assessment.remainingDays, true)}</small></dd>
+        </div>
+        {monitoring && <div>
+          <dt>Còn theo dõi</dt>
+          <dd>{monitoring.remainingQuantity.replace(".", ",")} {monitoring.unit}</dd>
+        </div>}
+      </dl>}
       <section className="store-date-milestones" aria-label="Mốc DATE của lô">
         <div className="store-date-detail-state"><div className="store-date-milestone-labels"><DateGroupChip group={lot.group} /><DateConditionLabel phase={assessment.phase} /><DateProcessingLabel status={lot.status} /></div></div>
-        <div className="store-date-detail-metrics">
+        {!online && <div className="store-date-detail-metrics">
           <p className={`store-date-remaining${assessment.phase === "EXPIRED" ? " is-expired" : ""}`}>
-            <span>{online ? `HSD ${displayDate(lot.date)}` : "Hạn sử dụng"}</span><strong>{remainingText(assessment.remainingDays, online)}</strong>
+            <span>Hạn sử dụng</span><strong>{remainingText(assessment.remainingDays, false)}</strong>
           </p>
-          {(!online || percent !== null) && <p className="store-date-percent" data-tone={getDatePhaseTone(assessment.phase)}><span>HSD còn lại</span><strong>{percent === null ? "Chưa đủ dữ liệu" : `${percent}%`}</strong></p>}
-        </div>
-        {online && props.detailFacts}
+          <p className="store-date-percent" data-tone={getDatePhaseTone(assessment.phase)}><span>HSD còn lại</span><strong>{percent === null ? "Chưa đủ dữ liệu" : `${percent}%`}</strong></p>
+        </div>}
+        {online && (monitoring || percent !== null) && <dl className="store-date-milestone-facts" aria-label="Chỉ số theo dõi">
+          {monitoring && <>
+            <div><dt>Đã xử lý</dt><dd>{monitoring.processedQuantity.replace(".", ",")} {monitoring.unit}</dd></div>
+            <div><dt>Tổng theo dõi</dt><dd>{monitoring.trackedQuantity.replace(".", ",")} {monitoring.unit}</dd></div>
+          </>}
+          {percent !== null && <div><dt>HSD còn lại</dt><dd className="store-date-percent" data-tone={getDatePhaseTone(assessment.phase)}>{percent}%</dd></div>}
+        </dl>}
         <div className="store-date-timeline-content">
         {result && assessment.nsx ? <>
           <ShelfLifeTimeline nsx={assessment.nsx} hsd={lot.date} today={today} result={result} />
@@ -230,6 +249,7 @@ export function DateWorkspace(props: DateWorkspaceProps) {
         </div>}
         </div>
       </section>
+      {online && props.detailNotice && <p role="status">{props.detailNotice}</p>}
       {lot.remindOn && lot.status !== "resolved" && (!online || lot.reminderState === "DUE" || lot.reminderState === "SCHEDULED") ? <p className="store-date-remind-note">{online ? (lot.reminderState === "DUE" ? "Đã đến lịch báo lại" : "Báo lại") : (lot.remindOn > today ? "Báo lại" : "Đã đến lịch báo lại")} {formatDisplayDate(lot.remindOn)}</p> : null}
       {lot.kphRecordId ? <p className="store-date-remind-note" role="status">Đã tạo phiếu KPH cho lô này.</p> : null}
       {online && actionNotice ? <p className="store-date-remind-note" role="status">{actionNotice}</p> : null}

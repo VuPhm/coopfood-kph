@@ -29,7 +29,6 @@
   --admin-line: var(--fresh-line);
   --admin-canvas: var(--fresh-canvas);
   --admin-radius: var(--fresh-radius-group);
-  --admin-chart-secondary: var(--fresh-control-line);
   --admin-warning: var(--fresh-warning-ink);
   --admin-warning-soft: var(--cf-color-amber-soft);
   --admin-primary-image: var(--fresh-control-light), linear-gradient(155deg, var(--fresh-button-primary-top), var(--fresh-button-primary-top) 48%, var(--fresh-button-primary-bottom));

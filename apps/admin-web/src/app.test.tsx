@@ -413,6 +413,30 @@ describe("Admin catalog publication", () => {
 });
 
 describe("Admin identity workspace", () => {
+  it("shows current task and regional grants before changing just one role", async () => {
+    const regionalGrant = { regionId: "east", code: "KV-01", name: "Vùng Đông", regionActive: false, active: true };
+    const api = gateway({
+      listAdminRegionAssignments: vi.fn().mockResolvedValue([regionalGrant]),
+    });
+    renderApp(api, "identity");
+    const article = (await screen.findByText("task.admin")).closest("article")!;
+    fireEvent.click(within(article).getByRole("button", { name: "Quyền quản trị" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Quyền truy cập quản trị" }));
+    expect(dialog.getByText("task.admin", { exact: true })).toBeVisible();
+    const grants = within(dialog.getByRole("region", { name: "Quyền hiện có" }));
+    expect(grants.getByText("Quản trị catalog")).toBeVisible();
+    expect(grants.getByText("Hồ sơ cửa hàng")).toBeVisible();
+    expect(await grants.findByText("KV-01 · Vùng Đông (đã ngừng hoạt động)")).toBeVisible();
+    fireEvent.change(dialog.getByLabelText(/^Quyền quản trị/), { target: { value: "CATALOG_ADMIN" } });
+    expect(dialog.getByText("Sẽ thu hồi quyền Quản trị catalog.")).toBeVisible();
+    fireEvent.change(dialog.getByLabelText(/Lý do/), { target: { value: "Điều chỉnh nhiệm vụ" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Thu hồi quyền" }));
+    await waitFor(() => expect(api.setAdminGlobalRole).toHaveBeenCalledExactlyOnceWith(
+      adminUsers[2]!.id, "CATALOG_ADMIN", { active: false, reason: "Điều chỉnh nhiệm vụ" },
+    ));
+    expect(api.setAdminRegionAssignment).not.toHaveBeenCalled();
+  });
+
   it("requires a reason, confirms deactivation and announces request-next session effect", async () => {
     const api = gateway();
     renderApp(api);
@@ -518,21 +542,20 @@ describe("Phiếu KPH toàn chuỗi", () => {
 });
 
 describe("Admin Fresh shell and overview", () => {
-  it("keeps mock overview separate from API data and filters its sample table", async () => {
+  it("opens the live KPH workspace from an authorized overview task", async () => {
     const api = gateway();
     renderApp(api, "overview");
     expect(await screen.findByRole("heading", { name: "Tổng quan vận hành" })).toBeVisible();
-    expect(screen.getByText("Chưa kết nối realtime")).toBeVisible();
+    const tasks = within(screen.getByRole("region", { name: "Tác vụ quản trị" }));
+    expect(tasks.getByRole("button", { name: "Quản lý tài khoản" })).toBeVisible();
+    expect(tasks.getByRole("button", { name: "Mở hồ sơ cửa hàng" })).toBeVisible();
     expect(api.listUsers).not.toHaveBeenCalled();
     expect(api.listSchedules).not.toHaveBeenCalled();
-    fireEvent.change(screen.getByLabelText("Khoảng thời gian"), { target: { value: "30" } });
-    expect(screen.getByText("Trong 30 ngày được chọn")).toBeVisible();
-    fireEvent.change(screen.getByLabelText("Tìm cửa hàng mẫu"), { target: { value: "DEMO-003" } });
-    const table = screen.getByRole("region", { name: "Bảng cửa hàng minh họa" });
-    expect(within(table).getByText("Cửa hàng Tân Phong")).toBeVisible();
-    expect(within(table).queryByText("Cửa hàng An Phú")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Chờ duyệt" }));
-    expect(within(table).getByText(/Không có cửa hàng mẫu phù hợp/)).toBeVisible();
+    expect(api.listChainKphRecords).not.toHaveBeenCalled();
+    fireEvent.click(await tasks.findByRole("button", { name: "Xem phiếu KPH" }));
+    expect(await screen.findByRole("heading", { name: "Phiếu KPH" })).toBeVisible();
+    expect(window.location.hash).toBe("#kph");
+    await waitFor(() => expect(api.listChainKphRecords).toHaveBeenCalled());
   });
 
   it("does not expose chain or catalog navigation to a region actor", async () => {
@@ -542,18 +565,30 @@ describe("Admin Fresh shell and overview", () => {
     expect(await screen.findByRole("button", { name: "Lifecycle" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Tài khoản" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Catalog" })).not.toBeInTheDocument();
+    const tasks = within(screen.getByRole("region", { name: "Tác vụ quản trị" }));
+    expect(await tasks.findByRole("button", { name: "Xem phiếu KPH" })).toBeVisible();
+    expect(tasks.queryByRole("button", { name: "Quản lý tài khoản" })).not.toBeInTheDocument();
+    expect(tasks.queryByRole("button", { name: "Mở Catalog" })).not.toBeInTheDocument();
     expect(api.listUsers).not.toHaveBeenCalled();
     expect(await screen.findByRole("button", { name: "Phiếu KPH" })).toBeVisible();
     expect(api.listChainKphRecords).not.toHaveBeenCalled();
   });
 
-  it("hides lifecycle on server scope denial and allows catalog via navigation", async () => {
-    const api = gateway({ getSession: vi.fn().mockResolvedValue(catalogSession), listTargets: vi.fn().mockRejectedValue(Object.assign(new Error("No scope"), { status: 403 })) });
-    renderApp(api, "overview");
+  it("keeps a task-only catalog actor on approved navigation even for a denied deep link", async () => {
+    const denied = Object.assign(new Error("No scope"), { status: 403 });
+    const api = gateway({
+      getSession: vi.fn().mockResolvedValue(catalogSession),
+      listTargets: vi.fn().mockRejectedValue(denied),
+      listMembershipStores: vi.fn().mockRejectedValue(denied),
+    });
+    renderApp(api, "kph");
     await screen.findByRole("heading", { name: "Tổng quan vận hành" });
     await waitFor(() => expect(api.listTargets).toHaveBeenCalled());
     expect(screen.queryByRole("button", { name: "Lifecycle" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Catalog" }));
+    const tasks = within(screen.getByRole("region", { name: "Tác vụ quản trị" }));
+    expect(tasks.getAllByRole("button")).toHaveLength(1);
+    expect(api.listChainKphRecords).not.toHaveBeenCalled();
+    fireEvent.click(tasks.getByRole("button", { name: "Mở Catalog" }));
     expect(await screen.findByRole("heading", { name: "Kiểm tra catalog CSV" })).toBeVisible();
   });
 });

@@ -54,10 +54,12 @@ describe("Store online work at the start of a shift", () => {
     expect(second).toHaveTextContent("Còn theo dõi 1,25 kg");
     expect(screen.getByText("4 lô")).toBeVisible();
     expect(api.list).toHaveBeenCalledWith(storeId, { phase: "EXPIRED", sort: "expiry", page: 1, pageSize: 3 }, expect.any(AbortSignal));
+    const review = screen.getByRole("button", { name: "Phiếu chờ duyệt" });
+    expect(review.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     fireEvent.click(second);
     expect(props.onOpenDateLot).toHaveBeenCalledWith("second-lot", second);
-    fireEvent.click(screen.getByRole("button", { name: "Phiếu chờ duyệt" }));
+    fireEvent.click(review);
     fireEvent.click(screen.getByRole("button", { name: "Xem toàn bộ lô hết hạn" }));
     expect(props.onOpenPendingKph).toHaveBeenCalledOnce();
     expect(props.onOpenExpiredLots).toHaveBeenCalledOnce();

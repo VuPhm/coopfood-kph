@@ -1,7 +1,14 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 
 test.skip(process.env.E2E_SHIFT01 !== "true", "Requires the synthetic ADMIN03 Store online fixture");
 test.use({ trace: "off", video: "off" });
+
+async function expectBeforeFirstLot(action: Locator) {
+  expect(await action.evaluate(button => {
+    const lot = document.querySelector("[data-home-date-lot]");
+    return lot !== null && Boolean(button.compareDocumentPosition(lot) & Node.DOCUMENT_POSITION_FOLLOWING);
+  })).toBe(true);
+}
 
 test("opens the exact DATE lot and returns to its row, with launchers scoped by capability", async ({ page, browser }, info) => {
   const store = "73000000-0000-4000-8000-000000000001";
@@ -36,13 +43,16 @@ test("opens the exact DATE lot and returns to its row, with launchers scoped by 
   await expect(second).toContainText("2,5 kg");
   await expect(second).toContainText("Quá hạn");
   await expect(page.getByRole("button", { name: "Báo cáo kỳ" })).toBeVisible();
+  await expectBeforeFirstLot(page.getByRole("button", { name: "Phiếu chờ duyệt", exact: true }));
   await page.screenshot({ path: info.outputPath("shift-home.png") });
 
   await second.click();
   const detail = page.getByRole("dialog", { name: "Chi tiết lô DATE" });
   await expect(detail).toContainText("SHIFT01-LOT-2");
-  await expect(detail).toContainText("02/01/2000");
-  await expect(detail).toContainText(/2[,.]5 kg/);
+  const decision = detail.getByLabel("Hạn sử dụng và lượng còn theo dõi", { exact: true });
+  await expect(decision).toContainText("02/01/2000");
+  await expect(decision).toContainText(/2[,.]5 kg/);
+  await expect(decision).toBeInViewport({ ratio: 1 });
   await expect(detail).toContainText(/Thiếu NSX/);
   expect(await detail.evaluate(dialog => dialog.scrollWidth <= dialog.clientWidth)).toBe(true);
   await page.screenshot({ path: info.outputPath("shift-lot.png") });
@@ -73,7 +83,9 @@ test("opens the exact DATE lot and returns to its row, with launchers scoped by 
     await expect(employee.locator("[data-home-date-lot]").first()).toBeVisible();
     await expect(employee.getByRole("button", { name: "Báo cáo kỳ" })).toHaveCount(0);
     await expect(employee.getByRole("button", { name: "Phiếu chờ duyệt" })).toHaveCount(0);
-    await employee.getByRole("button", { name: "Lập phiếu KPH" }).click();
+    const createKph = employee.getByRole("button", { name: "Lập phiếu KPH", exact: true });
+    await expectBeforeFirstLot(createKph);
+    await createKph.click();
     await expect(employee).toHaveURL(/#kph$/);
     await expect(employee.getByRole("button", { name: "Tạo phiếu TP khô & khác" })).toBeVisible();
   } finally {

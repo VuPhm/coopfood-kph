@@ -1,9 +1,9 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Field, Input } from "@coopfood-kph/ui";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { AdminReasonField } from "./admin-reason-field";
 import type { AdminGlobalRole, AdminUser, LifecycleAdminGateway } from "./lifecycle-admin";
-import { rolePresentation } from "./list-labels";
+import { AdminListLabel, rolePresentation } from "./list-labels";
 
 export type UserAction = { kind: "create" } | { kind: "edit" | "reactivate" | "reset"; user: AdminUser };
 type DialogProps = { gateway: LifecycleAdminGateway; onClose(): void; onError(error: unknown): void; onSaved(message: string): void };
@@ -88,17 +88,23 @@ export function UserAccessDialog({ user, actorId, gateway, onClose, onError, onS
 }) {
   const [selection, setSelection] = useState("");
   const [reason, setReason] = useState("");
+  const title = useRef<HTMLHeadingElement>(null);
+  const errorSummary = useRef<HTMLParagraphElement>(null);
   const regions = useQuery({ queryKey: ["admin-access-regions", actorId], queryFn: ({ signal }) => gateway.listAdminRegions(signal),
     retry: false, gcTime: 0 });
   const assignments = useQuery({ queryKey: ["admin-region-assignments", actorId, user.id],
     queryFn: ({ signal }) => gateway.listAdminRegionAssignments(user.id, signal), retry: false, gcTime: 0 });
+  const activeAssignments = assignments.data?.filter(item => item.active) ?? [];
+  const grantedTasks = taskRoles.filter(role => user.globalRoles.includes(role));
+  const fullAccess = user.globalRoles.includes("CHAIN_ADMIN");
   const role = globalRoles.find(role => role === selection);
   const region = regions.data?.find(item => item.id === selection);
   const current = role ? user.globalRoles.includes(role)
-    : !!region && (assignments.data?.some(item => item.regionId === region.id && item.active) ?? false);
+    : !!region && activeAssignments.some(item => item.regionId === region.id);
   const protectedRole = user.id === actorId && role === "CHAIN_ADMIN";
   const ready = regions.isSuccess && assignments.isSuccess;
   const canSubmit = ready && !!(role || region) && !protectedRole && (current || (user.active && (role || region?.active)));
+  const selectionName = role ? rolePresentation(role).label : region ? `Quản lý vùng ${region.code} · ${region.name}` : "";
   const mutation = useMutation({
     mutationFn: async () => {
       if (!canSubmit) return;
@@ -109,21 +115,57 @@ export function UserAccessDialog({ user, actorId, gateway, onClose, onError, onS
     onError,
     onSuccess: () => onSaved(current ? "Đã thu hồi quyền." : "Đã cấp quyền."),
   });
+  useEffect(() => {
+    if (mutation.error) errorSummary.current?.focus();
+  }, [mutation.error]);
   const pending = mutation.isPending;
   const renderRole = (role: AdminGlobalRole) => <option key={role} value={role}>
     {rolePresentation(role).label}{user.globalRoles.includes(role) ? " · Đã cấp" : ""}
   </option>;
   return <Dialog open onOpenChange={open => { if (!open && !pending) onClose(); }}>
-    <DialogContent closeDisabled={pending}>
-      <DialogHeader><DialogTitle>Quyền truy cập quản trị</DialogTitle>
-        <DialogDescription>{user.displayName} · {user.username}</DialogDescription></DialogHeader>
-      <form className="grid gap-4" onSubmit={event => { event.preventDefault(); if (canSubmit) mutation.mutate(); }}>
+    <DialogContent closeDisabled={pending} className="admin-access-dialog" onOpenAutoFocus={event => {
+      event.preventDefault();
+      title.current?.focus({ preventScroll: true });
+    }}>
+      <DialogHeader>
+        <DialogTitle ref={title} tabIndex={-1}>Quyền truy cập quản trị</DialogTitle>
+        <DialogDescription className="break-words"><strong>{user.displayName}</strong> · <span>{user.username}</span></DialogDescription>
+      </DialogHeader>
+      <section className="min-w-0 rounded-2xl bg-surface-muted p-4" aria-labelledby="current-admin-access">
+        <h3 className="mb-3 text-sm font-semibold" id="current-admin-access">Quyền hiện có</h3>
+        <dl className="grid gap-3 text-sm">
+          <div className="grid gap-1">
+            <dt className="font-semibold">Toàn quyền</dt>
+            <dd>{fullAccess ? <AdminListLabel category="Toàn chuỗi" presentation={rolePresentation("CHAIN_ADMIN")} />
+              : <span className="text-ink-muted">Chưa được cấp</span>}</dd>
+          </div>
+          <div className="grid gap-1">
+            <dt className="font-semibold">Theo nhiệm vụ</dt>
+            <dd className="flex flex-wrap gap-2">
+              {grantedTasks.length ? grantedTasks.map(grantedRole =>
+                <AdminListLabel key={grantedRole} category="Theo nhiệm vụ" presentation={rolePresentation(grantedRole)} />)
+                : <span className="text-ink-muted">Chưa được cấp riêng</span>}
+            </dd>
+          </div>
+          <div className="grid gap-1">
+            <dt className="font-semibold">Theo vùng</dt>
+            <dd className="break-words text-ink-muted">
+              {assignments.isSuccess ? activeAssignments.length ? <ul className="grid gap-1">
+                {activeAssignments.map(assignment => <li key={assignment.regionId}>
+                  {assignment.code} · {assignment.name}{assignment.regionActive ? "" : " (đã ngừng hoạt động)"}
+                </li>)}
+              </ul> : "Chưa được cấp" : assignments.isError ? "Chưa tải được quyền theo vùng" : "Đang tải…"}
+            </dd>
+          </div>
+        </dl>
+      </section>
+      <form className="grid min-w-0 gap-4" aria-busy={pending} onSubmit={event => { event.preventDefault(); if (canSubmit && !pending) mutation.mutate(); }}>
         {!ready && !regions.isError && !assignments.isError && <p role="status">Đang tải quyền…</p>}
         {(regions.isError || assignments.isError) && <div role="alert">
           Không thể tải quyền. <Button type="button" variant="secondary" onClick={() => { void regions.refetch(); void assignments.refetch(); }}>Thử lại</Button>
         </div>}
-        <Field htmlFor="admin-access-grant" label="Quyền quản trị" hint="Có thể cấp đồng thời nhiều quyền theo nhiệm vụ." required>
-          <select id="admin-access-grant" required className="min-h-11 w-full rounded-xl border border-surface-strong px-3"
+        <Field htmlFor="admin-access-grant" label="Quyền quản trị" hint="Mỗi lần lưu thay đổi một quyền. Có thể cấp nhiều quyền theo nhiệm vụ." required>
+          <select id="admin-access-grant" required className="min-h-11 min-w-0 w-full rounded-xl border border-surface-strong px-3"
             value={selection} disabled={pending || !ready} onChange={event => { setSelection(event.target.value); mutation.reset(); }}>
             <option value="">Chọn quyền</option>
             <optgroup label="Toàn quyền">
@@ -133,17 +175,18 @@ export function UserAccessDialog({ user, actorId, gateway, onClose, onError, onS
               {taskRoles.map(renderRole)}
             </optgroup>
             <optgroup label="Theo vùng">
-              {regions.data?.filter(item => item.active || assignments.data?.some(entry => entry.regionId === item.id && entry.active)).map(item =>
-                <option key={item.id} value={item.id}>Quản lý vùng · {item.code} · {item.name}{assignments.data?.some(entry => entry.regionId === item.id && entry.active) ? " · Đã cấp" : ""}</option>)}
+              {regions.data?.filter(item => item.active || activeAssignments.some(entry => entry.regionId === item.id)).map(item =>
+                <option key={item.id} value={item.id}>Quản lý vùng · {item.code} · {item.name}{activeAssignments.some(entry => entry.regionId === item.id) ? " · Đã cấp" : ""}</option>)}
             </optgroup>
           </select>
         </Field>
         {protectedRole && <p role="status">Bạn cần một quản trị viên toàn quyền khác để thu hồi quyền của mình.</p>}
+        {canSubmit && <p role="status" className="text-sm font-semibold">Sẽ {current ? "thu hồi" : "cấp"} quyền {selectionName}.</p>}
         <AdminReasonField id="admin-access-reason" value={reason} disabled={pending} onChange={setReason} />
-        {mutation.error instanceof Error && <p role="alert" className="text-danger">{mutation.error.message}</p>}
+        {mutation.error instanceof Error && <p ref={errorSummary} tabIndex={-1} role="alert" className="rounded-xl bg-danger-soft p-3 text-sm text-danger">{mutation.error.message}</p>}
         <div className="flex flex-wrap justify-end gap-2">
           <Button type="button" variant="ghost" disabled={pending} onClick={onClose}>Quay lại</Button>
-          <Button type="submit" disabled={pending || !canSubmit}>{pending ? "Đang lưu…" : current ? "Thu hồi quyền" : "Cấp quyền"}</Button>
+          <Button type="submit" variant={current ? "danger" : "primary"} disabled={pending || !canSubmit}>{pending ? "Đang lưu…" : current ? "Thu hồi quyền" : "Cấp quyền"}</Button>
         </div>
       </form>
     </DialogContent>

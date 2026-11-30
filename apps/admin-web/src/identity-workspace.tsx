@@ -32,12 +32,12 @@ export function IdentityWorkspace({ gateway, session, users, loading, loadError,
         {loading ? <p className="mt-6 text-sm text-ink-muted" role="status">Đang tải danh sách tài khoản…</p> : null}
         {!loading && users.length === 0 ? <div className="mt-6 rounded-2xl border border-dashed border-border bg-surface-muted p-8 text-center"><UserRound className="mx-auto text-brand" aria-hidden="true" /><p className="mt-3 font-black">Chưa có tài khoản</p></div> : null}
 
-        <div className="admin-identity-list"><div className="identity-list-heading" aria-hidden="true"><span>Tài khoản</span><span>Quyền toàn chuỗi</span><span>Trạng thái</span><span>Thao tác</span></div>
+        <div className="admin-identity-list"><div className="identity-list-heading" aria-hidden="true"><span>Tài khoản</span><span>Quyền đã cấp</span><span>Trạng thái</span><span>Thao tác</span></div>
           {users.map((user) => {
             const current = user.id === session.user.id;
             return <article key={user.id} className="identity-user-row">
               <div className="identity-user-name"><span className="identity-avatar"><UserRound aria-hidden="true" size={18} /></span><div><h2>{user.displayName}</h2><p>{user.username}</p></div></div>
-              <div className="identity-user-roles">{user.globalRoles.length ? user.globalRoles.map((role) => <AdminListLabel key={role} category="Quyền global" presentation={rolePresentation(role)} />) : <span className="text-ink-muted">Không có quyền global</span>}</div>
+              <div className="identity-user-roles">{user.globalRoles.length ? user.globalRoles.map((role) => <AdminListLabel key={role} category={role === "CHAIN_ADMIN" ? "Toàn quyền" : "Theo nhiệm vụ"} presentation={rolePresentation(role)} />) : <span className="text-ink-muted">Chưa cấp quyền toàn chuỗi</span>}</div>
               <div className="identity-user-status"><AdminListLabel category="Tài khoản" presentation={userPresentation(user.active)} /></div>
               <div className="identity-user-action flex flex-wrap gap-2">
                 {current && <span className="text-ink-muted">Tài khoản đang đăng nhập</span>}

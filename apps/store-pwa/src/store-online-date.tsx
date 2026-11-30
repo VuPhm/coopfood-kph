@@ -189,14 +189,7 @@ function DateRecords({ api, storeId, userId, csrf, suspended, create, update, re
         {lotOverlay && !denied && notice && <p role="status">{notice}</p>}
         <div role="alert">Chưa tải được chi tiết lô. <Button onClick={() => void detail.refetch()}>Thử lại</Button></div>
       </> : <p role="status">Đang tải chi tiết…</p>}
-      detailFacts={selected && <>
-        <dl className="store-date-milestone-facts" aria-label="Số lượng theo dõi">
-          <div><dt>Còn theo dõi</dt><dd>{selected.remainingQuantity.replace(".", ",")} {selected.unit}</dd></div>
-          <div><dt>Đã xử lý</dt><dd>{selected.processedQuantity.replace(".", ",")} {selected.unit}</dd></div>
-          <div><dt>Tổng theo dõi</dt><dd>{selected.trackedQuantity.replace(".", ",")} {selected.unit}</dd></div>
-        </dl>
-        {lotOverlay && notice && <p role="status">{notice}</p>}
-      </>}
+      detailMonitoring={selected} detailNotice={lotOverlay ? notice : undefined}
       detailHistory={selected && <>
         {selected.processingHistory.length > 0 && <section className="store-date-processing-history" aria-label="Lịch sử xử lý">
           <h3>Lịch sử xử lý KPH</h3>

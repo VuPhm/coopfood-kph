@@ -145,6 +145,37 @@
   background: white; box-shadow: var(--store-soft-card-shadow);
 }
 .store-date-lot-sheet .store-date-lot-heading p { margin-top: 4px; }
+.store-date-quick-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+}
+.store-date-quick-facts > div {
+  min-width: 0;
+  border-radius: var(--store-radius-control, 12px);
+  padding: 10px 12px;
+  background: var(--store-canvas);
+}
+.store-date-quick-facts dt {
+  color: var(--store-ink-muted);
+  font-size: .8125rem;
+  line-height: 1.4;
+}
+.store-date-quick-facts dd {
+  display: grid;
+  gap: 2px;
+  margin: 2px 0 0;
+  color: var(--store-ink);
+  font-size: 1rem;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.store-date-quick-facts small { color: var(--store-ink-muted); font-size: .8125rem; font-weight: 650; }
+.store-date-quick-facts .is-expired small { color: var(--store-error-ink); }
 .store-date-lot-sheet .store-date-milestones {
   gap: 14px; padding: 14px; border: 1px solid var(--store-holder-edge); border-radius: 18px; background: white;
 }

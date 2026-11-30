@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarClock, CheckCircle2, Clock3, MapPinned, RefreshCw, ShieldCheck, Store, XCircle } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 
-import { AdminShell, type AdminWorkspace } from "./admin-shell";
+import { AdminShell, type AdminWorkspace, type AdminWorkspaceAccess } from "./admin-shell";
 import { ChainKphWorkspace, chainKphRootKey } from "./chain-kph-workspace";
 import { AdminOverview } from "./admin-overview";
 import { CatalogWorkspace } from "./catalog-workspace";
@@ -24,6 +24,10 @@ type ScheduleAction = "reschedule" | "cancel" | "execute";
 
 function isUnauthorized(error: unknown) {
   return typeof error === "object" && error !== null && "status" in error && error.status === 401;
+}
+
+function isForbidden(error: unknown) {
+  return typeof error === "object" && error !== null && "status" in error && error.status === 403;
 }
 
 const queryKeys = {
@@ -71,7 +75,20 @@ export function App({ gateway: providedGateway }: AppProps) {
   // The management store list contains only active chain or regional assignments.
   const canMonitorKph = membershipStoresQuery.isSuccess;
   const monitorScope = [sessionQuery.data?.user.id, ...(membershipStoresQuery.data ?? []).map(store => store.id)].join(":");
-  const activeWorkspace = workspace === "catalog" && !hasCatalog || workspace === "identity" && !hasChainAdmin || workspace === "kph" && !canMonitorKph || workspace === "lifecycle" && !canLifecycle || workspace === "memberships" && !canMemberships || workspace === "stores" && !canStores ? "overview" : workspace;
+  const access: AdminWorkspaceAccess = {
+    overview: true,
+    kph: canMonitorKph,
+    stores: canStores,
+    identity: hasChainAdmin,
+    memberships: canMemberships,
+    catalog: hasCatalog,
+    lifecycle: canLifecycle,
+  };
+  const activeWorkspace = access[workspace] ? workspace : "overview";
+  const targetsUnavailable = targetsQuery.isError && !isUnauthorized(targetsQuery.error) && !isForbidden(targetsQuery.error);
+  const membershipScopeUnavailable = membershipStoresQuery.isError && !isUnauthorized(membershipStoresQuery.error) && !isForbidden(membershipStoresQuery.error);
+  const scopeState = membershipStoresQuery.isPending || targetsQuery.isPending ? "checking" :
+    membershipScopeUnavailable || targetsUnavailable ? "unavailable" : "ready";
   const schedulesQuery = useQuery({ queryKey: [...queryKeys.schedules, sessionQuery.data?.user.id], queryFn: ({ signal }) => gateway.listSchedules(signal), enabled: fullSession && activeWorkspace === "lifecycle", retry: false });
   const usersQuery = useQuery({ queryKey: [...queryKeys.users, sessionQuery.data?.user.id], queryFn: ({ signal }) => gateway.listUsers(signal), enabled: fullSession && activeWorkspace === "identity", retry: false });
   const clearSession = useCallback(() => {
@@ -93,13 +110,13 @@ export function App({ gateway: providedGateway }: AppProps) {
   }, [queryClient]);
   const handleError = useCallback((error: unknown) => {
     if (isUnauthorized(error)) clearSession();
-    else if (typeof error === "object" && error !== null && "status" in error && error.status === 403) {
+    else if (isForbidden(error)) {
       void queryClient.invalidateQueries({ queryKey: queryKeys.session });
     }
   }, [clearSession, queryClient]);
   const handleKphError = useCallback((error: unknown) => {
     handleError(error);
-    if (typeof error === "object" && error !== null && "status" in error && error.status === 403) {
+    if (isForbidden(error)) {
       void queryClient.invalidateQueries({ queryKey: [...membershipRootKey, "stores"] });
     }
   }, [handleError, queryClient]);
@@ -167,14 +184,13 @@ export function App({ gateway: providedGateway }: AppProps) {
   </main>;
 
   return <AdminShell
-    session={sessionQuery.data} workspace={activeWorkspace}
-    canMonitorKph={canMonitorKph} canIdentity={hasChainAdmin} canCatalog={hasCatalog} canLifecycle={canLifecycle} canMemberships={canMemberships} canStores={canStores}
+    session={sessionQuery.data} workspace={activeWorkspace} access={access}
     onNavigate={navigate} onChangePassword={() => setChangePasswordOpen(true)}
     onLogout={() => logout.mutate()} logoutBusy={logout.isPending}
   >
     {logout.error instanceof Error && <p role="alert" className="admin-error">{logout.error.message}</p>}
-    {targetsQuery.isError && !isUnauthorized(targetsQuery.error) && !(typeof targetsQuery.error === "object" && targetsQuery.error !== null && "status" in targetsQuery.error && targetsQuery.error.status === 403) && <p role="alert" className="admin-error">Không thể tải phạm vi quản trị. <button type="button" onClick={() => void targetsQuery.refetch()}>Thử lại</button></p>}
-    {membershipStoresQuery.isError && !isUnauthorized(membershipStoresQuery.error) && !(typeof membershipStoresQuery.error === "object" && membershipStoresQuery.error !== null && "status" in membershipStoresQuery.error && membershipStoresQuery.error.status === 403) && activeWorkspace !== "memberships" && <p role="alert" className="admin-error">Không thể tải cửa hàng được quản lý. <button type="button" onClick={() => void membershipStoresQuery.refetch()}>Thử lại</button></p>}
+    {targetsUnavailable && <p role="alert" className="admin-error">Không thể tải phạm vi quản trị. <button type="button" onClick={() => void targetsQuery.refetch()}>Thử lại</button></p>}
+    {membershipScopeUnavailable && activeWorkspace !== "memberships" && <p role="alert" className="admin-error">Không thể tải cửa hàng được quản lý. <button type="button" onClick={() => void membershipStoresQuery.refetch()}>Thử lại</button></p>}
     {activeWorkspace === "memberships" && <MembershipWorkspace
       key={sessionQuery.data.user.id} gateway={gateway} actorId={sessionQuery.data.user.id}
       stores={membershipStoresQuery.data ?? []} loading={membershipStoresQuery.isPending}
@@ -184,7 +200,10 @@ export function App({ gateway: providedGateway }: AppProps) {
       gateway={gateway} scope={monitorScope} stores={membershipStoresQuery.data} chain={hasChainAdmin}
       refreshScope={() => void membershipStoresQuery.refetch()} onError={handleKphError}
     />}
-    {activeWorkspace === "overview" && <AdminOverview />}
+    {activeWorkspace === "overview" && <AdminOverview access={access} scope={scopeState} onNavigate={next => {
+      navigate(next);
+      document.getElementById("admin-main")?.focus();
+    }} />}
     {activeWorkspace === "catalog" && <CatalogWorkspace gateway={gateway} session={sessionQuery.data} onError={handleError} />}
     {activeWorkspace === "stores" && <StoreAdminWorkspace key={sessionQuery.data.user.id}
       gateway={gateway} actorId={sessionQuery.data.user.id} chain={hasChainAdmin} canCreate={canCreateStores} onError={handleError}

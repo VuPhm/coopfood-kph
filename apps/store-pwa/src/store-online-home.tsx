@@ -93,7 +93,12 @@ export function StoreOnlineHome({
             <Bell size={21} aria-hidden="true" />
           </Button>
         </header>
-        {!canReviewKph && createKph && <div className="store-shift-actions">{createKph}</div>}
+        {(canReviewKph || createKph) && <div className="store-shift-actions">
+          {canReviewKph && <Button type="button" disabled={suspended} onClick={onOpenPendingKph}>
+            <ClipboardList size={18} aria-hidden="true" />Phiếu chờ duyệt
+          </Button>}
+          {createKph}
+        </div>}
         <section className="store-shift-expired" aria-labelledby="store-shift-expired-heading">
           <header className="store-shift-expired-heading">
             <h3 id="store-shift-expired-heading">Lô đã hết hạn</h3>
@@ -116,12 +121,15 @@ export function StoreOnlineHome({
                     aria-haspopup="dialog" disabled={suspended} onClick={event => onOpenDateLot(lot.id, event.currentTarget)}>
                     <span className="store-shift-lot-copy">
                       <strong>{lot.productName}</strong>
-                      <span>{lot.lotCode ? `Lô ${lot.lotCode}` : "Chưa có mã lô"} · SKU {lot.skuCode}</span>
-                      <span>HSD <time dateTime={lot.expiresOn}>{formatDisplayDate(lot.expiresOn as LocalDate)}</time></span>
+                      <span className="store-shift-lot-identity">
+                        <b>{lot.lotCode ? `Lô ${lot.lotCode}` : "Chưa có mã lô"}</b>
+                        <span>SKU {lot.skuCode}</span>
+                      </span>
                     </span>
                     <span className="store-shift-lot-facts">
-                      <strong>Còn theo dõi {lot.remainingQuantity.replace(".", ",")} {lot.unit}</strong>
-                      <span>Quá hạn {daysBetween(lot.expiresOn as LocalDate, page.businessDate as LocalDate)} ngày</span>
+                      <span>HSD <time dateTime={lot.expiresOn}>{formatDisplayDate(lot.expiresOn as LocalDate)}</time></span>
+                      <span>Còn theo dõi <strong>{lot.remainingQuantity.replace(".", ",")} {lot.unit}</strong></span>
+                      <span className="store-shift-lot-overdue">Quá hạn {daysBetween(lot.expiresOn as LocalDate, page.businessDate as LocalDate)} ngày</span>
                     </span>
                     <ChevronRight size={18} aria-hidden="true" />
                   </button>
@@ -132,12 +140,6 @@ export function StoreOnlineHome({
               </Button>
             </>}
         </section>
-        {canReviewKph && <div className="store-shift-actions">
-          <Button type="button" variant="secondary" disabled={suspended} onClick={onOpenPendingKph}>
-            <ClipboardList size={18} aria-hidden="true" />Phiếu chờ duyệt
-          </Button>
-          {createKph}
-        </div>}
       </section>
       <section className="store-shift-tools" id="store-home-features" aria-labelledby="store-shift-tools-heading">
         <h2 id="store-shift-tools-heading">Công cụ cửa hàng</h2>

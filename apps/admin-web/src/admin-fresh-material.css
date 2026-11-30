@@ -18,31 +18,11 @@
   .admin-topbar :is(.admin-breadcrumb, .admin-breadcrumb strong, .account-copy strong, .admin-account) { color: var(--fresh-header-ink); }
   .admin-topbar :is(.admin-source, .account-copy small) { color: var(--fresh-header-muted); }
   .admin-topbar .admin-source > span { background: var(--fresh-surface); }
-  .admin-topbar .admin-source.is-mock > span { background: var(--cf-color-amber-soft); }
   .admin-topbar .admin-account:hover, .admin-topbar .admin-account[data-state="open"] { background: rgb(255 255 255 / 10%); border-color: transparent; }
   .admin-shell .admin-topbar :where(button):focus-visible { outline-color: var(--fresh-header-ink); }
 }
-.admin-page-heading h1 { color: var(--admin-text); font-weight: 650; }
-.admin-demo-notice { background: var(--fresh-canvas); border-color: var(--fresh-soft-edge); color: var(--admin-muted); }
-.admin-demo-notice strong { color: var(--admin-text); }
-.admin-kpi, .admin-panel { background: var(--fresh-surface); border-color: var(--fresh-soft-edge); border-radius: var(--fresh-radius-group); box-shadow: var(--admin-card-shadow); }
-.admin-kpi { padding-top: 16px; }
-.kpi-heading { color: var(--admin-muted); }
-.kpi-heading svg { width: 28px; height: 28px; padding: 6px; border-radius: var(--fresh-radius-sm); background: var(--fresh-canvas); color: var(--fresh-brand-action); }
-.admin-kpi.warning .kpi-heading svg { color: var(--admin-warning); background: var(--admin-warning-soft); }
-.kpi-value { font-weight: 650; letter-spacing: -1px; margin-top: 9px; color: var(--admin-text); }
-.admin-trend.neutral, .admin-small-label { background: var(--fresh-canvas); color: var(--admin-muted); }
-.admin-small-label { border-color: var(--fresh-soft-edge); }
-.attention-list button { background: var(--fresh-surface); }
-.attention-list button:hover { background: var(--fresh-canvas); }
-.admin-date-control, .admin-filter-button { background: var(--fresh-surface); background-image: var(--admin-item-image); border-color: var(--fresh-soft-edge) !important; box-shadow: inset 0 1px 0 var(--fresh-layer-highlight); font-weight: 600; border-radius: var(--fresh-radius-control); }
-.admin-filter-button:hover { background-image: var(--admin-item-hover); }
-.admin-filter-button.is-active { background: var(--admin-accent); color: var(--fresh-surface); border-color: var(--admin-accent) !important; box-shadow: var(--admin-primary-shadow); }
-.admin-data-table thead, .identity-list-heading { background: var(--fresh-canvas); }
-.admin-data-table tbody tr:hover { background: var(--fresh-form-readonly-surface); }
-.table-store-icon { background: var(--fresh-canvas); border-color: var(--fresh-soft-edge); color: var(--fresh-brand-action); }
-.admin-data-table tbody th, .activity-list strong, .attention-list strong { font-weight: 600; }
-.admin-status.neutral { background: var(--fresh-canvas); color: var(--admin-muted); }
+.admin-panel { background: var(--fresh-surface); border-color: var(--fresh-soft-edge); border-radius: var(--fresh-radius-group); box-shadow: var(--admin-card-shadow); }
+.identity-list-heading { background: var(--fresh-canvas); }
 .admin-business-workspace section { background: var(--fresh-surface); border-color: var(--fresh-soft-edge); }
 .admin-identity-content article { background: transparent; }
 .admin-account-menu {
@@ -60,6 +40,7 @@
 .admin-account-menu .admin-signout { color: var(--fresh-error-ink); }
 body:has(.admin-shell) [data-slot="dialog-content"]:not(.fresh-password-dialog) { --cf-modal-header: var(--admin-primary-image); border-color: var(--fresh-soft-edge); box-shadow: var(--admin-panel-shadow); border-radius: var(--fresh-radius-sheet); }
 body:has(.admin-shell) [data-slot="dialog-title"]:not(:where(.fresh-password-dialog *)) { font-weight: 650; }
+.admin-access-dialog { scroll-padding-block: 16px; }
 body:has(.admin-shell) [data-slot="button"]:not(:where(.fresh-password-dialog *)) { border-radius: var(--fresh-radius-control); font-weight: 600; transform: none; translate: 0 0; transition: background-color var(--fresh-button-duration) ease-out; }
 body:has(.admin-shell) [data-slot="button"]:not(:where(.fresh-password-dialog *))[data-variant="primary"] { background-color: var(--fresh-brand-action); background-image: var(--admin-primary-image); border: 1px solid var(--fresh-soft-edge); color: var(--fresh-surface); box-shadow: var(--admin-primary-shadow); }
 body:has(.admin-shell) [data-slot="button"]:not(:where(.fresh-password-dialog *))[data-variant="secondary"] { background: var(--fresh-surface); background-image: var(--admin-item-image); border: 1px solid var(--fresh-soft-edge); color: var(--fresh-brand-deep); box-shadow: inset 0 1px 0 var(--fresh-layer-highlight); }
@@ -67,7 +48,7 @@ body:has(.admin-shell) [data-slot="button"]:not(:where(.fresh-password-dialog *)
 body:has(.admin-shell) [data-slot="button"]:not(:where(.fresh-password-dialog *))[data-variant="primary"]:hover:not(:disabled) { background: var(--fresh-brand-deep); }
 body:has(.admin-shell) [data-slot="button"]:not(:where(.fresh-password-dialog *))[data-variant="secondary"]:hover:not(:disabled) { background-image: var(--admin-item-hover); }
 body:has(.admin-shell) [data-slot="button"]:not(:where(.fresh-password-dialog *))[data-variant="danger"]:hover:not(:disabled) { background: var(--fresh-button-danger-hover); }
-.admin-nav-item:active, .admin-filter-button:active, .admin-account:active, body:has(.admin-shell) [data-slot="button"]:not(:where(.fresh-password-dialog *)):active:not(:disabled) { box-shadow: var(--admin-pressed-shadow); }
+.admin-nav-item:active, .admin-account:active, body:has(.admin-shell) [data-slot="button"]:not(:where(.fresh-password-dialog *)):active:not(:disabled) { box-shadow: var(--admin-pressed-shadow); }
 body:has(.admin-shell) [data-slot="button"]:not(:where(.fresh-password-dialog *)):disabled { background: var(--fresh-form-disabled-surface); color: var(--fresh-button-disabled-ink); box-shadow: none; opacity: 1; }
 body:has(.admin-shell) .identity-user-action .identity-deactivate:not(:disabled) { color: var(--fresh-error-ink); background: var(--fresh-surface); border-color: var(--fresh-soft-edge); box-shadow: none; }
 body:has(.admin-shell) .identity-user-action .identity-deactivate:hover:not(:disabled) { background: var(--fresh-error-soft); }
@@ -84,35 +65,18 @@ body:has(.admin-shell) :is(input, textarea, select):not(:where(.fresh-password-d
 }
 @media (forced-colors:active) {
   :root { --admin-text: CanvasText; --admin-muted: CanvasText; --admin-canvas: Canvas; --admin-card-shadow: none; --admin-panel-shadow: none; }
-  .admin-sidebar, .admin-topbar, .admin-kpi, .admin-panel, .admin-account-menu { background: Canvas; color: CanvasText; border: 1px solid CanvasText; }
+  .admin-sidebar, .admin-topbar, .admin-panel, .admin-account-menu { background: Canvas; color: CanvasText; border: 1px solid CanvasText; }
   .admin-nav-item.is-active { background: Highlight; color: HighlightText; outline: 2px solid Highlight; }
 }
 .admin-shell, .admin-nav-item { font-size: var(--fresh-type-control); }
-.panel-heading h2 { font-size: var(--fresh-type-section); }
-.admin-page-heading h1 { font-size: var(--fresh-type-page); }
-.kpi-value { font-size: var(--cf-font-size-display); }
-.admin-kpi p, .panel-heading p, .admin-data-table, .admin-status, .store-name-button small { font-size: var(--fresh-type-caption); }
 body:has(.admin-shell) :is(input, textarea, select):not(:where(.fresh-password-dialog *)):not([type="checkbox"]):not([type="radio"]):not([type="file"]):not(.sr-only) { font-size: var(--fresh-type-input); line-height: var(--fresh-leading-input); }
 @media (max-width:767px) {
-  .admin-page-heading h1 { font-size: var(--fresh-type-page); }
-  .admin-icon-button, .chart-point-controls button, .admin-filter-button { min-height: var(--fresh-size-control-md); }
-  .admin-icon-button { min-width: var(--fresh-size-control-md); }
+  .admin-icon-button { min-width: var(--fresh-size-control-md); min-height: var(--fresh-size-control-md); }
 }
 .admin-source > span { background: var(--fresh-brand-action); }
-.admin-source.is-mock > span { background: var(--fresh-warning-ink); }
-
-.admin-overview .admin-page-heading h1 { font-size: var(--fresh-type-page); color: var(--fresh-ink); }
-.admin-overview .admin-date-control select { min-height: var(--fresh-size-control-md); font-size: var(--fresh-type-input); }
-.admin-overview .admin-date-control { border-radius: var(--fresh-radius-control); }
-
-/* Workspaces share Fresh input and touch sizes without expanding data rows. */
-.admin-overview :is(.admin-filter-button, .admin-icon-button, .store-name-button, .chart-point-controls button),
 .admin-identity-content .identity-deactivate { min-height: var(--fresh-size-control-md); }
-.admin-overview .admin-icon-button { min-width: var(--fresh-size-control-md); height: auto; }
-.admin-overview .table-tools input { min-height: var(--fresh-size-control-md); font-size: var(--fresh-type-input); }
-.admin-overview .table-tools { flex-wrap: wrap; }
 body:has(.admin-shell) :is(.admin-content, .membership-dialog) :is(input, textarea, select):not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not(.sr-only) { min-height: var(--fresh-size-control-md); font-size: var(--fresh-type-input); }
-body:has(.admin-shell) :is(.admin-content, .membership-dialog) :is(input, textarea, select, button):focus-visible { outline: 2px solid var(--fresh-brand-deep); outline-offset: 2px; }
+body:has(.admin-shell) :is(.admin-content, .membership-dialog, .admin-access-dialog) :is(input, textarea, select, button):focus-visible { outline: 2px solid var(--fresh-brand-deep); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
   .admin-overview *, .admin-business-workspace *, .membership-workspace *, .membership-dialog * { scroll-behavior: auto; transition-duration: 0s; animation-duration: 0s; }
 }

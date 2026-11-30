@@ -1,5 +1,11 @@
 # Trạng thái hiện tại
 
+UX01 trên nhánh `store-app/ux01-delivery` dùng ADMIN05 `94eda30` làm baseline.
+Store ưu tiên việc đầu ca theo vai, đưa HSD và lượng còn theo dõi lên đầu
+chi tiết lô DATE. Admin Tổng quan mở các tác vụ qua API theo quyền và hiển
+thị quyền hiện có của tài khoản trước khi cấp/thu hồi.
+[Spec và cách thử UX01](delivery/ux01-delivery/spec.md).
+
 ADMIN05 trên nhánh `store-app/admin05-delegated-roles` nối READY01 `7185fef`.
 `CHAIN_ADMIN` là cấp toàn quyền Admin Web. Một tài khoản có thể được cấp
 riêng nhánh Catalog, Hồ sơ cửa hàng hoặc cả hai. Quyền theo vùng và quy tắc

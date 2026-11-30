@@ -68,9 +68,14 @@ test("full control can grant two independent task roles and revoke one without e
     const delegatedPage = await delegate.newPage();
     await delegatedPage.goto("/");
     await expect(delegatedPage.getByRole("heading", { name: "Tổng quan vận hành" })).toBeVisible();
-    await navigate(delegatedPage, "Catalog");
+    const taskArea = delegatedPage.getByRole("main");
+    const storesEntry = taskArea.getByRole("button", { name: "Mở hồ sơ cửa hàng", exact: true });
+    await expect(storesEntry).toBeVisible();
+    await expect(taskArea.getByRole("button", { name: "Quản lý tài khoản", exact: true })).toHaveCount(0);
+    await taskArea.getByRole("button", { name: "Mở Catalog", exact: true }).click();
     await expect(delegatedPage.getByRole("heading", { name: "Kiểm tra catalog CSV" })).toBeVisible();
-    await navigate(delegatedPage, "Quản lý cửa hàng");
+    await delegatedPage.goBack();
+    await storesEntry.click();
     const code = `T${randomUUID().slice(0, 8)}`;
     const name = "Cửa hàng mẫu phân quyền";
     await delegatedPage.getByRole("button", { name: "Thêm cửa hàng" }).click();
