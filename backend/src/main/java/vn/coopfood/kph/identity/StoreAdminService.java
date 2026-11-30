@@ -27,20 +27,23 @@ class StoreAdminService {
 
     @Transactional(readOnly = true)
     List<AdminStoreResponse> stores(Authentication authentication) {
-        UUID actor = management.requireActor(authentication).userId();
-        return repository.listStores(actor, identity.isActiveChainAdmin(actor));
+        UUID actor = management.requireStoreDirectoryActor(authentication).userId();
+        return repository.listStores(actor, identity.canManageAllStoreProfiles(actor));
     }
 
     @Transactional(readOnly = true)
     List<AdminRegionResponse> regions(Authentication authentication) {
-        UUID actor = management.requireActor(authentication).userId();
-        return repository.listRegions(actor, identity.isActiveChainAdmin(actor));
+        UUID actor = management.requireStoreDirectoryActor(authentication).userId();
+        return repository.listRegions(actor, identity.canManageAllStoreProfiles(actor));
     }
 
     @Transactional
     AdminStoreResponse create(StoreAdminController.Create request, Authentication authentication) {
-        UUID actor = management.requireActor(authentication).userId();
-        requireChain(identity.isActiveChainAdmin(actor));
+        UUID actor = management.requireStoreDirectoryActor(authentication).userId();
+        if (!identity.canManageAllStoreProfiles(actor)) {
+            throw problem(HttpStatus.FORBIDDEN, "STORE_PROFILE_ADMIN_REQUIRED",
+                    "Full control or the store profile role is required.");
+        }
         String code = AdminInputs.text(request.code(), 32, "ADMIN_STORE_CODE_INVALID", "Store code must contain 1 to 32 characters.");
         String name = name(request.name());
         String reason = AdminInputs.reason(request.reason());
@@ -56,19 +59,19 @@ class StoreAdminService {
 
     @Transactional
     AdminStoreResponse update(UUID id, StoreAdminController.Update request, Authentication authentication) {
-        UUID actor = management.requireActor(authentication).userId();
+        UUID actor = management.requireStoreDirectoryActor(authentication).userId();
         String name = name(request.name());
         String reason = AdminInputs.reason(request.reason());
-        authorizedStore(id, actor, identity.isActiveChainAdmin(actor));
+        authorizedStore(id, actor, identity.canManageAllStoreProfiles(actor));
         repository.lockStore(id);
-        management.requireActor(authentication);
-        boolean chain = identity.isActiveChainAdmin(actor);
-        AdminStoreResponse previous = authorizedStore(id, actor, chain);
+        management.requireStoreDirectoryActor(authentication);
+        boolean allStores = identity.canManageAllStoreProfiles(actor);
+        AdminStoreResponse previous = authorizedStore(id, actor, allStores);
         UUID oldRegion = previous.region().id();
         UUID region = request.regionId() == null ? oldRegion : request.regionId();
         boolean moving = !oldRegion.equals(region);
         if (moving) {
-            requireChain(chain);
+            requireChain(identity.isActiveChainAdmin(actor));
             requireActiveRegion(region);
         }
         boolean renaming = !name.equals(previous.name());
@@ -78,18 +81,18 @@ class StoreAdminService {
             if (moving) repository.audit(actor, id, "STORE_REGION_CHANGED", reason, oldRegion, region, now);
             if (renaming) repository.audit(actor, id, "STORE_UPDATED", reason, null, region, now);
         }
-        return authorizedStore(id, actor, chain);
+        return authorizedStore(id, actor, allStores);
     }
 
     @Transactional
     AdminStoreResponse activate(UUID id, AdminUserRequests.Reason request, Authentication authentication) {
-        UUID actor = management.requireActor(authentication).userId();
+        UUID actor = management.requireStoreDirectoryActor(authentication).userId();
         String reason = AdminInputs.reason(request.reason());
-        authorizedStore(id, actor, identity.isActiveChainAdmin(actor));
+        authorizedStore(id, actor, identity.canManageAllStoreProfiles(actor));
         repository.lockStore(id);
-        management.requireActor(authentication);
-        boolean chain = identity.isActiveChainAdmin(actor);
-        AdminStoreResponse store = authorizedStore(id, actor, chain);
+        management.requireStoreDirectoryActor(authentication);
+        boolean allStores = identity.canManageAllStoreProfiles(actor);
+        AdminStoreResponse store = authorizedStore(id, actor, allStores);
         if (store.active()) {
             throw problem(HttpStatus.CONFLICT, "ADMIN_STORE_ALREADY_ACTIVE", "The store is already active.");
         }
@@ -100,14 +103,14 @@ class StoreAdminService {
         Instant now = clock.instant();
         repository.activateStore(id, now);
         repository.audit(actor, id, "STORE_REACTIVATED", reason, null, store.region().id(), now);
-        return authorizedStore(id, actor, chain);
+        return authorizedStore(id, actor, allStores);
     }
 
-    private AdminStoreResponse authorizedStore(UUID id, UUID actor, boolean chain) {
-        return repository.findStore(id, actor, chain).orElseThrow(() ->
-                problem(chain ? HttpStatus.NOT_FOUND : HttpStatus.FORBIDDEN,
-                        chain ? "ADMIN_STORE_NOT_FOUND" : "ADMIN_STORE_SCOPE_DENIED",
-                        chain ? "The store does not exist." : "The store is outside active management scope."));
+    private AdminStoreResponse authorizedStore(UUID id, UUID actor, boolean allStores) {
+        return repository.findStore(id, actor, allStores).orElseThrow(() ->
+                problem(allStores ? HttpStatus.NOT_FOUND : HttpStatus.FORBIDDEN,
+                        allStores ? "ADMIN_STORE_NOT_FOUND" : "ADMIN_STORE_SCOPE_DENIED",
+                        allStores ? "The store does not exist." : "The store is outside active management scope."));
     }
 
     private void requireActiveRegion(UUID id) {

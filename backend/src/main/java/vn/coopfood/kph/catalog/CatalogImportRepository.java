@@ -31,7 +31,7 @@ class CatalogImportRepository {
                 SELECT EXISTS (
                     SELECT 1 FROM user_roles ur
                     JOIN app_users u ON u.id = ur.user_id
-                    WHERE u.id = ? AND ur.role = 'CATALOG_ADMIN' AND u.active
+                    WHERE u.id = ? AND ur.role IN ('CATALOG_ADMIN', 'CHAIN_ADMIN') AND u.active
                       AND u.credential_version = ? AND NOT u.password_change_required
                 )
                 """, actor.userId(), actor.credentialVersion()));

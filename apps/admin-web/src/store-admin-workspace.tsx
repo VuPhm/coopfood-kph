@@ -7,10 +7,13 @@ import type { AdminRegion, AdminStore, LifecycleAdminGateway } from "./lifecycle
 export const storeDirectoryKey = ["admin-store-directory"] as const;
 type StoreAction = { kind: "create" } | { kind: "edit" | "activate"; store: AdminStore };
 
-export function StoreAdminWorkspace({ gateway, actorId, chain, onError, onSchedule, onMemberships, onChanged }: {
+export function StoreAdminWorkspace({ gateway, actorId, chain, canCreate, schedulingScope, membershipScope, onError, onSchedule, onMemberships, onChanged }: {
   gateway: LifecycleAdminGateway;
   actorId: string;
   chain: boolean;
+  canCreate: boolean;
+  schedulingScope: ReadonlySet<string>;
+  membershipScope: ReadonlySet<string>;
   onError(error: unknown): void;
   onSchedule(storeId: string): void;
   onMemberships(): void;
@@ -22,7 +25,7 @@ export function StoreAdminWorkspace({ gateway, actorId, chain, onError, onSchedu
   const stores = useQuery({ queryKey: [...storeDirectoryKey, actorId],
     queryFn: ({ signal }) => gateway.listAdminStores(signal), retry: false, gcTime: 0 });
   const regions = useQuery({ queryKey: ["admin-directory-regions", actorId],
-    queryFn: ({ signal }) => gateway.listAdminRegions(signal), enabled: chain, retry: false, gcTime: 0 });
+    queryFn: ({ signal }) => gateway.listAdminRegions(signal), enabled: canCreate, retry: false, gcTime: 0 });
   const choices = regions.data?.filter(region => region.active) ?? [];
 
   return <div className="admin-workspace admin-business-workspace">
@@ -30,8 +33,8 @@ export function StoreAdminWorkspace({ gateway, actorId, chain, onError, onSchedu
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 id="admin-stores-heading" className="text-2xl font-black">Quản lý cửa hàng</h1>
         <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" onClick={() => { void stores.refetch(); if (chain) void regions.refetch(); }}>Tải lại cửa hàng</Button>
-          {chain && <Button disabled={!regions.isSuccess || !choices.length} onClick={() => setAction({ kind: "create" })}>Thêm cửa hàng</Button>}
+          <Button variant="secondary" onClick={() => { void stores.refetch(); if (canCreate) void regions.refetch(); }}>Tải lại cửa hàng</Button>
+          {canCreate && <Button disabled={!regions.isSuccess || !choices.length} onClick={() => setAction({ kind: "create" })}>Thêm cửa hàng</Button>}
         </div>
       </div>
       {notice && <p role="status" className="mt-4">{notice}</p>}
@@ -48,9 +51,9 @@ export function StoreAdminWorkspace({ gateway, actorId, chain, onError, onSchedu
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" onClick={() => setAction({ kind: "edit", store })}>Sửa cửa hàng</Button>
             {store.active
-              ? <Button variant="secondary" onClick={() => onSchedule(store.id)}>Đặt lịch ngừng hoạt động</Button>
+              ? (chain || schedulingScope.has(store.id)) && <Button variant="secondary" onClick={() => onSchedule(store.id)}>Đặt lịch ngừng hoạt động</Button>
               : <>
-                {store.region.active && <Button variant="secondary" onClick={onMemberships}>Gán quyền cửa hàng</Button>}
+                {store.region.active && (chain || membershipScope.has(store.id)) && <Button variant="secondary" onClick={onMemberships}>Gán quyền cửa hàng</Button>}
                 <Button disabled={!store.region.active} onClick={() => setAction({ kind: "activate", store })}>Kích hoạt</Button>
               </>}
           </div>
@@ -109,7 +112,7 @@ function StoreForm({ action, gateway, chain, regions, onClose, onError, onSaved 
           <Field htmlFor="admin-store-name" label="Tên cửa hàng" required>
             <Input id="admin-store-name" required maxLength={160} value={name} disabled={pending} onChange={event => setName(event.target.value)} />
           </Field>
-          {chain && <Field htmlFor="admin-store-region" label="Vùng" required>
+          {(chain || action.kind === "create") && <Field htmlFor="admin-store-region" label="Vùng" required>
             <select id="admin-store-region" required value={regionId} disabled={pending}
               className="min-h-11 w-full rounded-xl border border-surface-strong px-3" onChange={event => setRegionId(event.target.value)}>
               <option value="">Chọn vùng</option>

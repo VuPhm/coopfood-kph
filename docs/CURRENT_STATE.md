@@ -1,5 +1,11 @@
 # Trạng thái hiện tại
 
+ADMIN05 trên nhánh `store-app/admin05-delegated-roles` nối READY01 `7185fef`.
+`CHAIN_ADMIN` là cấp toàn quyền Admin Web. Một tài khoản có thể được cấp
+riêng nhánh Catalog, Hồ sơ cửa hàng hoặc cả hai. Quyền theo vùng và quy tắc
+duyệt KPH tiếp tục theo scope hiện hành.
+[Spec và cách thử ADMIN05](delivery/admin05-delegated-roles/spec.md).
+
 READY01 trên nhánh `store-app/ready01-ux-baseline` nối ADMIN04 `c4b8b80`.
 Candidate có lệnh local khởi tạo và khôi phục quản trị chuỗi theo P01, cùng
 luồng xuất bản catalog từ batch CSV hợp lệ trong Admin. Xuất bản yêu cầu

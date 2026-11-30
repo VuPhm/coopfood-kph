@@ -151,11 +151,11 @@ class CatalogImportHttpIntegrationTest {
         mockMvc.perform(multipart("/api/v1/admin/catalog/imports")
                         .file(file(csv, "valid.csv")).session(catalog.session()))
                 .andExpect(status().isForbidden());
-        upload(chain, csv, "valid.csv").andExpect(status().isForbidden());
+        upload(chain, csv, "valid.csv").andExpect(status().isCreated());
         mockMvc.perform(get("/api/v1/admin/catalog/imports").session(chain.session()))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isOk());
 
-        upload(catalog, csv, "valid.csv").andExpect(status().isCreated());
+        upload(catalog, csv, "valid.csv").andExpect(status().isOk());
         database.execute("DELETE FROM user_roles WHERE user_id = ? AND role = 'CATALOG_ADMIN'", CATALOG_ID);
         mockMvc.perform(get("/api/v1/admin/catalog/imports").session(catalog.session()))
                 .andExpect(status().isForbidden());
@@ -236,14 +236,14 @@ class CatalogImportHttpIntegrationTest {
         Login chain = login("chain.admin");
         String batch = stage(editor, "0007,NCC mẫu,000001,000042,Tên hàng\n");
         mockMvc.perform(get("/api/v1/admin/catalog/imports/{id}/publish-preview", batch).session(chain.session()))
-                .andExpect(status().isForbidden());
-        publish(chain, batch, null, "[]").andExpect(status().isForbidden());
+                .andExpect(status().isOk());
         mockMvc.perform(post("/api/v1/admin/catalog/imports/{id}/publish", batch).session(editor.session())
                 .contentType(MediaType.APPLICATION_JSON).content(publicationBody(null, "[]")))
                 .andExpect(status().isForbidden());
         database.execute("DELETE FROM user_roles WHERE user_id = ? AND role = 'CATALOG_ADMIN'", CATALOG_ID);
         publish(editor, batch, null, "[]").andExpect(status().isForbidden());
         assertThat(database.fetchValue("SELECT count(*) FROM catalog_versions")).isEqualTo(0L);
+        publish(chain, batch, null, "[]").andExpect(status().isCreated());
     }
 
     private String stage(Login login, String rows) throws Exception {

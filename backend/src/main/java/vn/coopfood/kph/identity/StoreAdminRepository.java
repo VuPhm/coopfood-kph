@@ -26,22 +26,22 @@ class StoreAdminRepository {
         this.database = database;
     }
 
-    List<AdminStoreResponse> listStores(UUID actorId, boolean chain) {
-        return database.fetch(STORE_PROJECTION + " ORDER BY s.store_code, s.id", chain, actorId).map(this::store);
+    List<AdminStoreResponse> listStores(UUID actorId, boolean fullDirectory) {
+        return database.fetch(STORE_PROJECTION + " ORDER BY s.store_code, s.id", fullDirectory, actorId).map(this::store);
     }
 
-    Optional<AdminStoreResponse> findStore(UUID id, UUID actorId, boolean chain) {
-        return database.fetchOptional(STORE_PROJECTION + " AND s.id = ?", chain, actorId, id).map(this::store);
+    Optional<AdminStoreResponse> findStore(UUID id, UUID actorId, boolean fullDirectory) {
+        return database.fetchOptional(STORE_PROJECTION + " AND s.id = ?", fullDirectory, actorId, id).map(this::store);
     }
 
-    List<AdminRegionResponse> listRegions(UUID actorId, boolean chain) {
+    List<AdminRegionResponse> listRegions(UUID actorId, boolean fullDirectory) {
         return database.fetch("""
                 SELECT r.id, r.region_code, r.region_name, r.active
                 FROM regions r
                 WHERE (? OR (r.active AND EXISTS (
                     SELECT 1 FROM user_region_assignments a WHERE a.user_id = ? AND a.region_id = r.id AND a.active)))
                 ORDER BY r.region_code, r.id
-                """, chain, actorId).map(row -> new AdminRegionResponse(row.get("id", UUID.class),
+                """, fullDirectory, actorId).map(row -> new AdminRegionResponse(row.get("id", UUID.class),
                         row.get("region_code", String.class), row.get("region_name", String.class),
                         row.get("active", Boolean.class)));
     }

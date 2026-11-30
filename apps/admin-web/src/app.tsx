@@ -52,23 +52,26 @@ export function App({ gateway: providedGateway }: AppProps) {
   }, retry: false });
   const requiredPasswordChange = !!sessionQuery.data?.passwordChangeRequired;
   const fullSession = Boolean(sessionQuery.data) && !requiredPasswordChange;
-  const hasCatalog = Boolean(sessionQuery.data?.user.globalRoles.includes("CATALOG_ADMIN"));
-  const hasChainAdmin = Boolean(sessionQuery.data?.user.globalRoles.includes("CHAIN_ADMIN"));
+  const roles = sessionQuery.data?.user.globalRoles;
+  const hasChainAdmin = Boolean(roles?.includes("CHAIN_ADMIN"));
+  const hasCatalog = hasChainAdmin || Boolean(roles?.includes("CATALOG_ADMIN"));
+  const canCreateStores = hasChainAdmin || Boolean(roles?.includes("STORE_ADMIN"));
   // The session does not expose region assignments. Probe the existing scoped API;
   // never infer inherited scope from membership or global role names alone.
   const targetsQuery = useQuery({ queryKey: [...queryKeys.targets, sessionQuery.data?.user.id], queryFn: ({ signal }) => gateway.listTargets(signal), enabled: fullSession, retry: false });
   const canLifecycle = hasChainAdmin || targetsQuery.isSuccess;
-  const setupMemberships = workspace === "memberships";
+  const setupMemberships = workspace === "memberships" || workspace === "stores";
   const membershipStoresQuery = useQuery({
     queryKey: [...membershipRootKey, "stores", sessionQuery.data?.user.id, setupMemberships],
     queryFn: ({ signal }) => setupMemberships ? gateway.listMembershipStores(signal, true) : gateway.listMembershipStores(signal),
     enabled: fullSession, retry: false,
   });
   const canMemberships = hasChainAdmin || membershipStoresQuery.isSuccess;
+  const canStores = canCreateStores || canMemberships;
   // The management store list contains only active chain or regional assignments.
   const canMonitorKph = membershipStoresQuery.isSuccess;
   const monitorScope = [sessionQuery.data?.user.id, ...(membershipStoresQuery.data ?? []).map(store => store.id)].join(":");
-  const activeWorkspace = workspace === "catalog" && !hasCatalog || workspace === "identity" && !hasChainAdmin || workspace === "kph" && !canMonitorKph || workspace === "lifecycle" && !canLifecycle || workspace === "memberships" && !canMemberships || workspace === "stores" && !canMemberships ? "overview" : workspace;
+  const activeWorkspace = workspace === "catalog" && !hasCatalog || workspace === "identity" && !hasChainAdmin || workspace === "kph" && !canMonitorKph || workspace === "lifecycle" && !canLifecycle || workspace === "memberships" && !canMemberships || workspace === "stores" && !canStores ? "overview" : workspace;
   const schedulesQuery = useQuery({ queryKey: [...queryKeys.schedules, sessionQuery.data?.user.id], queryFn: ({ signal }) => gateway.listSchedules(signal), enabled: fullSession && activeWorkspace === "lifecycle", retry: false });
   const usersQuery = useQuery({ queryKey: [...queryKeys.users, sessionQuery.data?.user.id], queryFn: ({ signal }) => gateway.listUsers(signal), enabled: fullSession && activeWorkspace === "identity", retry: false });
   const clearSession = useCallback(() => {
@@ -88,7 +91,12 @@ export function App({ gateway: providedGateway }: AppProps) {
     queryClient.removeQueries({ queryKey: ["catalog-imports"] });
     queryClient.removeQueries({ queryKey: ["catalog-import"] });
   }, [queryClient]);
-  const handleError = useCallback((error: unknown) => { if (isUnauthorized(error)) clearSession(); }, [clearSession]);
+  const handleError = useCallback((error: unknown) => {
+    if (isUnauthorized(error)) clearSession();
+    else if (typeof error === "object" && error !== null && "status" in error && error.status === 403) {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.session });
+    }
+  }, [clearSession, queryClient]);
   const handleKphError = useCallback((error: unknown) => {
     handleError(error);
     if (typeof error === "object" && error !== null && "status" in error && error.status === 403) {
@@ -113,14 +121,11 @@ export function App({ gateway: providedGateway }: AppProps) {
     onSuccess(session) {
       setLoginNotice(null);
       queryClient.setQueryData(queryKeys.session, session);
-      const catalog = session.user.globalRoles.includes("CATALOG_ADMIN");
       navigate("overview");
       void queryClient.invalidateQueries({ queryKey: membershipRootKey });
-      if (catalog) void queryClient.invalidateQueries({ queryKey: ["catalog-imports"] });
-      else {
-        void queryClient.invalidateQueries({ queryKey: queryKeys.targets });
-        void queryClient.invalidateQueries({ queryKey: queryKeys.schedules });
-      }
+      void queryClient.invalidateQueries({ queryKey: ["catalog-imports"] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.targets });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.schedules });
       if (session.user.globalRoles.includes("CHAIN_ADMIN")) void queryClient.invalidateQueries({ queryKey: queryKeys.users });
     },
   });
@@ -163,7 +168,7 @@ export function App({ gateway: providedGateway }: AppProps) {
 
   return <AdminShell
     session={sessionQuery.data} workspace={activeWorkspace}
-    canMonitorKph={canMonitorKph} canIdentity={hasChainAdmin} canCatalog={hasCatalog} canLifecycle={canLifecycle} canMemberships={canMemberships} canStores={canMemberships}
+    canMonitorKph={canMonitorKph} canIdentity={hasChainAdmin} canCatalog={hasCatalog} canLifecycle={canLifecycle} canMemberships={canMemberships} canStores={canStores}
     onNavigate={navigate} onChangePassword={() => setChangePasswordOpen(true)}
     onLogout={() => logout.mutate()} logoutBusy={logout.isPending}
   >
@@ -182,7 +187,9 @@ export function App({ gateway: providedGateway }: AppProps) {
     {activeWorkspace === "overview" && <AdminOverview />}
     {activeWorkspace === "catalog" && <CatalogWorkspace gateway={gateway} session={sessionQuery.data} onError={handleError} />}
     {activeWorkspace === "stores" && <StoreAdminWorkspace key={sessionQuery.data.user.id}
-      gateway={gateway} actorId={sessionQuery.data.user.id} chain={hasChainAdmin} onError={handleError}
+      gateway={gateway} actorId={sessionQuery.data.user.id} chain={hasChainAdmin} canCreate={canCreateStores} onError={handleError}
+      schedulingScope={new Set(targetsQuery.data?.filter(target => target.type === "STORE").map(target => target.id))}
+      membershipScope={new Set(membershipStoresQuery.data?.map(store => store.id))}
       onSchedule={storeId => { setScheduleStoreId(storeId); navigate("lifecycle"); }}
       onMemberships={() => navigate("memberships")}
       onChanged={() => {

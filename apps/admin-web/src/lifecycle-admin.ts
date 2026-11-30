@@ -415,6 +415,7 @@ function apiError(
     CATALOG_PUBLISH_SELECTION_INVALID: "Hãy chọn đúng một NCC chính cho mỗi SKU có nhiều NCC.",
     CATALOG_PUBLISH_REASON_INVALID: "Hãy nhập lý do từ 1 đến 500 ký tự.",
     CHAIN_ADMIN_REQUIRED: "Bạn cần quyền quản trị chuỗi đang hoạt động.",
+    STORE_PROFILE_ADMIN_REQUIRED: "Bạn cần Toàn quyền quản trị hoặc quyền Hồ sơ cửa hàng.",
     ADMIN_USER_NOT_FOUND: "Không tìm thấy tài khoản này. Hãy tải lại danh sách.",
     ADMIN_USER_ALREADY_INACTIVE: "Tài khoản này đã bị vô hiệu hóa.",
     USER_SELF_DEACTIVATION_FORBIDDEN: "Bạn không thể tự vô hiệu hóa tài khoản đang đăng nhập.",

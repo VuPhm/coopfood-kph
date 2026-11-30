@@ -420,8 +420,8 @@ describe("Admin identity workspace", () => {
     fireEvent.click(screen.getByRole("button", { name: "Tài khoản" }));
 
     expect(await screen.findByRole("heading", { name: "Tài khoản người dùng" })).toBeVisible();
-    expect(await screen.findByText("Quản lý cửa hàng Demo")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Vô hiệu hóa" }));
+    const account = (await screen.findByText("Quản lý cửa hàng Demo")).closest("article")!;
+    fireEvent.click(within(account).getByRole("button", { name: "Vô hiệu hóa" }));
 
     const dialog = screen.getByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Xác nhận vô hiệu hóa" }));
@@ -442,8 +442,10 @@ describe("Admin identity workspace", () => {
     fireEvent.click(screen.getByRole("button", { name: "Tài khoản" }));
     await screen.findByRole("heading", { name: "Tài khoản người dùng" });
 
-    expect(await screen.findByText("Tài khoản đang đăng nhập")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Vô hiệu hóa" }));
+    const self = (await screen.findByText("Tài khoản đang đăng nhập")).closest("article")!;
+    expect(within(self).queryByRole("button", { name: "Vô hiệu hóa" })).toBeNull();
+    const account = (await screen.findByText("Quản lý cửa hàng Demo")).closest("article")!;
+    fireEvent.click(within(account).getByRole("button", { name: "Vô hiệu hóa" }));
     const dialog = screen.getByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText(/Lý do/), { target: { value: "Kiểm tra guard" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Xác nhận vô hiệu hóa" }));

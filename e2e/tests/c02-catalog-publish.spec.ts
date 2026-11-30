@@ -64,7 +64,7 @@ test("publishes the confirmed catalog version and preserves the existing KPH sna
   const chain = await request.newContext({ baseURL: adminBase });
   try {
     const employeeHeaders = await login(employee, "employee.admin03");
-    const chainHeaders = await login(chain, "chain.admin03");
+    await login(chain, "chain.admin03");
     const before = await lookup(employee, anchor);
     expect(before).toMatchObject({ status: "FOUND", product: { skuCode: "000042" } });
     const omittedBefore = await lookup(employee, previousBarcode);
@@ -101,9 +101,10 @@ test("publishes the confirmed catalog version and preserves the existing KPH sna
     const path = `${imports}/${batch.id}`;
     const adminSession = await page.request.get("/api/v1/auth/session").then(response => response.json());
     const adminHeaders = { "X-CSRF-TOKEN": adminSession.csrfToken as string };
-    expect((await chain.get(path + "/publish-preview")).status()).toBe(403);
-    expect((await chain.post(path + "/publish", {
-      headers: chainHeaders, data: { expectedCurrentVersionId: null, primarySuppliers: [], reason },
+    expect((await chain.get(path + "/publish-preview")).status()).toBe(200);
+    expect((await employee.get(path + "/publish-preview")).status()).toBe(403);
+    expect((await employee.post(path + "/publish", {
+      headers: employeeHeaders, data: { expectedCurrentVersionId: null, primarySuppliers: [], reason },
     })).status()).toBe(403);
 
     const preview = await page.request.get(path + "/publish-preview");

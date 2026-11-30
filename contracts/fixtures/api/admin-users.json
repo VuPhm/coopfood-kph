@@ -12,5 +12,12 @@
     "displayName": "Quản lý cửa hàng Demo",
     "active": true,
     "globalRoles": []
+  },
+  {
+    "id": "40000000-0000-4000-8000-000000000003",
+    "username": "task.admin",
+    "displayName": "Quản trị theo nhiệm vụ Demo",
+    "active": true,
+    "globalRoles": ["CATALOG_ADMIN", "STORE_ADMIN"]
   }
 ]

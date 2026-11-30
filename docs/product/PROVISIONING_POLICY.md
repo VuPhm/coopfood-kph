@@ -2,6 +2,7 @@
 
 Trạng thái: **Accepted — P01 owner decision 2026-09-17; lifecycle addendum 2026-09-21**
 Cập nhật quyền KPH ngày 21/11/2026 theo [quyết định của owner](KPH_APPROVAL_SCOPE.md).
+Bổ sung quyền Admin theo nhiệm vụ trong [ADMIN05](../delivery/admin05-delegated-roles/spec.md).
 
 ## Mục tiêu và ranh giới
 
@@ -22,26 +23,29 @@ Role có tính cộng dồn, nhưng mỗi capability vẫn kiểm đúng effecti
 database. `REGION_MANAGER` là region assignment; các role còn lại giữ topology
 global role hoặc store membership hiện có.
 
-| Capability | EMPLOYEE | STORE_MANAGER | REGION_MANAGER | CATALOG_ADMIN | CHAIN_ADMIN | Bootstrap operator |
-| --- | --- | --- | --- | --- | --- | --- |
-| Xem/tạo KPH | Đúng store | Đúng store | Mọi store đúng region | Không | Mọi store | Không |
-| Duyệt KPH | Không | Đúng store | Không | Không | Không | Không |
-| Tổng hợp phiếu trên Admin | Không | Không | Mọi store đúng region | Không | Mọi store | Không |
-| Xuất KPH | Không | Đúng store | Mọi store đúng region | Không | Mọi store | Không |
-| Đổi password của chính mình | Có | Có | Có | Có | Có | Không |
-| Đọc admin directory/audit | Không | Không | Đúng region, tối thiểu cần thiết | Không | Toàn chuỗi | Không |
-| Quản lý store profile/lifecycle | Không | Không | Đúng region | Không | Toàn chuỗi | Không |
-| Gán/thu hồi store membership | Không | Không | Đúng region | Không | Toàn chuỗi | Không |
-| Tạo/khóa user; quản lý global/region role | Không | Không | Không | Không | Có | Chỉ bootstrap/recovery |
-| Reset credential người khác | Không | Không | Không | Không | Có | Chỉ recovery khi không còn active admin |
-| Staging/publish catalog | Không | Không | Không | Có theo contract catalog tương lai | Không mặc định | Không |
+| Capability | EMPLOYEE | STORE_MANAGER | REGION_MANAGER | CATALOG_ADMIN | STORE_ADMIN | CHAIN_ADMIN | Bootstrap operator |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Xem/tạo KPH | Đúng store | Đúng store | Mọi store đúng region | Không | Không | Mọi store | Không |
+| Duyệt KPH | Không | Đúng store | Không | Không | Không | Không | Không |
+| Tổng hợp phiếu trên Admin | Không | Không | Mọi store đúng region | Không | Không | Mọi store | Không |
+| Xuất KPH | Không | Đúng store | Mọi store đúng region | Không | Không | Mọi store | Không |
+| Đổi password của chính mình | Có | Có | Có | Có | Có | Có | Không |
+| Đọc admin directory/audit | Không | Không | Đúng region, tối thiểu cần thiết | Không | Chỉ danh mục cửa hàng/vùng | Toàn chuỗi | Không |
+| Quản lý hồ sơ/lifecycle cửa hàng | Không | Không | Đúng region | Không | Xem, tạo inactive, đổi tên, kích hoạt | Toàn chuỗi | Không |
+| Gán/thu hồi store membership | Không | Không | Đúng region | Không | Không | Toàn chuỗi | Không |
+| Tạo/khóa user; quản lý global/region role | Không | Không | Không | Không | Không | Có | Chỉ bootstrap/recovery |
+| Reset credential người khác | Không | Không | Không | Không | Không | Có | Chỉ recovery khi không còn active admin |
+| Staging/publish catalog | Không | Không | Không | Có | Không | Có | Không |
 
-`STORE_MANAGER` là quyền nghiệp vụ trong một store. `REGION_MANAGER` được đi
-xuống các store của active region assignment nhưng không được cấp global role,
-region assignment, tạo/khóa global user hay reset credential. `CHAIN_ADMIN` là
-admin tổng và được đi xuống mọi store; quyền này là contract explicit, không tạo
-synthetic membership. `CATALOG_ADMIN` không được provision identity và
-`CHAIN_ADMIN` không tự có quyền catalog.
+`CHAIN_ADMIN` là cấp toàn quyền quản trị Admin Web, bao gồm Catalog, Hồ sơ cửa
+hàng và quyền cấp/thu hồi quyền. `CATALOG_ADMIN` và `STORE_ADMIN` là hai nhánh
+theo nhiệm vụ có thể cấp độc lập trên cùng tài khoản. Mỗi lần grant/revoke ghi
+audit và có hiệu lực ở request kế tiếp. Thay đổi một quyền giữ các quyền còn
+lại. Xem [ADMIN05](../delivery/admin05-delegated-roles/spec.md).
+
+`STORE_MANAGER` là quyền nghiệp vụ trong một store. `REGION_MANAGER` đi xuống
+các store thuộc region assignment active. Chức năng KPH theo scope hiện hành
+và quyền duyệt thuộc cửa hàng trưởng đúng store.
 
 ## User lifecycle
 
@@ -80,7 +84,9 @@ synthetic membership. `CATALOG_ADMIN` không được provision identity và
 - `REGION_MANAGER` chỉ được update store profile/lifecycle và upsert/revoke store
   membership khi store hiện thuộc một active region mà actor có active assignment.
   Không được tạo/move region hoặc store, grant region/global role hay thao tác
-  ngoài vùng; các create/move này thuộc `CHAIN_ADMIN`.
+  ngoài vùng. Chuyển store sang vùng khác thuộc `CHAIN_ADMIN`. Tạo store
+  inactive, sửa tên và kích hoạt được giao riêng qua `STORE_ADMIN` toàn chuỗi.
+  Store admin thiếu scope vùng/chuỗi không có quyền lifecycle hoặc membership.
 - Không được revoke/downgrade/deactivate user cuối cùng đang là active
   `STORE_MANAGER` của một active store. Có thể chuẩn bị thay thế trong cùng một
   transaction rồi mới thu hồi manager cũ.

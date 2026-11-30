@@ -10,7 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Repository;
 
-/** Active chain and regional assignments shared by read-only KPH oversight and store administration. */
+/** Checks the actor for each Admin Web workspace and preserves regional scope. */
 @Repository
 public class ManagementStoreScope {
     private final DSLContext database;
@@ -20,27 +20,36 @@ public class ManagementStoreScope {
     }
 
     public SessionPrincipal requireActor(Authentication authentication) {
+        return requireActor(authentication, false);
+    }
+
+    SessionPrincipal requireStoreDirectoryActor(Authentication authentication) {
+        return requireActor(authentication, true);
+    }
+
+    private SessionPrincipal requireActor(Authentication authentication, boolean allowStoreAdmin) {
         if (authentication == null || !(authentication.getPrincipal() instanceof SessionPrincipal actor)) {
             throw new IdentityAdminException(HttpStatus.UNAUTHORIZED, "AUTHENTICATION_REQUIRED", "Authentication is required.");
         }
-        if (!hasCapability(actor)) {
+        if (!hasCapability(actor, allowStoreAdmin)) {
             throw new IdentityAdminException(HttpStatus.FORBIDDEN, "MEMBERSHIP_ADMIN_REQUIRED", "Active chain or regional management scope is required.");
         }
         return actor;
     }
 
-    private boolean hasCapability(SessionPrincipal actor) {
+    private boolean hasCapability(SessionPrincipal actor, boolean allowStoreAdmin) {
         return Boolean.TRUE.equals(database.fetchValue("""
                 SELECT EXISTS (
                     SELECT 1 FROM app_users u
                     WHERE u.id = ? AND u.active AND u.credential_version = ?
                     AND (EXISTS (SELECT 1 FROM user_roles ur
-                                 WHERE ur.user_id = u.id AND ur.role = 'CHAIN_ADMIN')
+                                 WHERE ur.user_id = u.id
+                                   AND (ur.role = 'CHAIN_ADMIN' OR (? AND ur.role = 'STORE_ADMIN')))
                         OR EXISTS (SELECT 1 FROM user_region_assignments a
                                    JOIN regions r ON r.id = a.region_id AND r.active
                                    WHERE a.user_id = u.id AND a.active))
                 )
-                """, actor.userId(), actor.credentialVersion()));
+                """, actor.userId(), actor.credentialVersion(), allowStoreAdmin));
     }
 
     public static final String STORE_PROJECTION = """

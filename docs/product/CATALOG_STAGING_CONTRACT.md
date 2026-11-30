@@ -6,9 +6,10 @@ Cập nhật: 2026-09-21
 
 ## Mục tiêu và quyền
 
-C01 nhận catalog tổng hợp vào vùng staging để kiểm tra trước khi publish. Chỉ
-active user có global role `CATALOG_ADMIN` được upload và đọc batch. `CHAIN_ADMIN`
-không ngầm có quyền catalog. Backend là authority; ẩn/hiện UI không thay guard.
+C01 nhận catalog tổng hợp vào vùng staging để kiểm tra trước khi publish.
+Active user có `CHAIN_ADMIN` hoặc `CATALOG_ADMIN` được upload và đọc batch.
+[ADMIN05](../delivery/admin05-delegated-roles/spec.md) định nghĩa cấp toàn quyền
+và nhánh Catalog. Backend kiểm quyền trên mỗi request.
 
 C01 không tạo `catalog_versions`, `suppliers`, `products`, `product_suppliers`
 hoặc `product_barcodes`, vì vậy dữ liệu staging không thể xuất hiện trong lookup

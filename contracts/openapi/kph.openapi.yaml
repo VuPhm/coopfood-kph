@@ -1276,7 +1276,7 @@ paths:
       tags: [Admin lifecycle]
       operationId: listAdminStores
       summary: List stores in active management scope
-      description: Chain administrators see the entire directory. Regional managers see stores in assigned active regions.
+      description: Full-control and store profile administrators see the entire directory. Regional managers see stores in assigned active regions.
       responses:
         '200':
           description: Operation completed.
@@ -1296,7 +1296,7 @@ paths:
       tags: [Admin lifecycle]
       operationId: createAdminStore
       summary: Create an inactive store
-      description: Requires CHAIN_ADMIN and an active region. Store code is immutable.
+      description: Requires CHAIN_ADMIN or STORE_ADMIN and an active region. Store code is immutable.
       parameters:
         - $ref: '#/components/parameters/CsrfHeader'
       requestBody:
@@ -1333,7 +1333,7 @@ paths:
       tags: [Admin lifecycle]
       operationId: updateAdminStore
       summary: Update a store profile
-      description: Regional managers can rename stores in scope. Only CHAIN_ADMIN can move a store.
+      description: CHAIN_ADMIN and STORE_ADMIN can rename any store. Regional managers can rename stores in scope. Only CHAIN_ADMIN can move a store.
       parameters:
         - $ref: '#/components/parameters/StoreIdPath'
         - $ref: '#/components/parameters/CsrfHeader'
@@ -1371,7 +1371,7 @@ paths:
       tags: [Admin lifecycle]
       operationId: activateAdminStore
       summary: Activate or reopen a store
-      description: Requires active regional or chain scope, an active region and an active store manager.
+      description: Requires active regional, full-control or store profile scope, an active region and an active store manager.
       parameters:
         - $ref: '#/components/parameters/StoreIdPath'
         - $ref: '#/components/parameters/CsrfHeader'
@@ -1406,6 +1406,7 @@ paths:
       tags: [Admin lifecycle]
       operationId: listAdminRegions
       summary: List regions in active management scope
+      description: CHAIN_ADMIN and STORE_ADMIN see the entire directory. Regional managers see assigned active regions.
       responses:
         '200':
           description: Operation completed.
@@ -2080,7 +2081,7 @@ paths:
       tags: [Admin catalog]
       operationId: listCatalogImports
       summary: List the latest immutable catalog staging batches
-      description: Requires active CATALOG_ADMIN; CHAIN_ADMIN is not an implicit catalog role.
+      description: Requires active CHAIN_ADMIN or CATALOG_ADMIN.
       responses:
         '200':
           description: At most 50 batches, newest first. Staging never affects store lookup.
@@ -2099,7 +2100,7 @@ paths:
       operationId: uploadCatalogImport
       summary: Validate and persist one UTF-8 catalog CSV as an immutable staging batch
       description: |
-        The exact required header is `NCC,Tên NCC,UPC,SKU,Tên sản phẩm`.
+        Requires active CHAIN_ADMIN or CATALOG_ADMIN. The exact required header is `NCC,Tên NCC,UPC,SKU,Tên sản phẩm`.
         Identifier fields remain strings. Replaying the exact file bytes returns
         the existing batch with `replayed=true`; this endpoint never publishes.
       parameters:
@@ -2145,6 +2146,7 @@ paths:
       tags: [Admin catalog]
       operationId: getCatalogImport
       summary: Read one staging batch and all row-level validation results
+      description: Requires active CHAIN_ADMIN or CATALOG_ADMIN.
       parameters:
         - $ref: '#/components/parameters/CatalogBatchIdPath'
         - name: offset
@@ -2182,7 +2184,7 @@ paths:
       operationId: getCatalogPublishPreview
       summary: Preview full replacement of the current catalog
       description: |
-        Only an active CATALOG_ADMIN can preview a VALIDATED batch. Counts
+        Requires active CHAIN_ADMIN or CATALOG_ADMIN to preview a VALIDATED batch. Counts
         describe the entire batch, independent of the C01 detail page.
       parameters:
         - $ref: '#/components/parameters/CatalogBatchIdPath'
@@ -2211,7 +2213,7 @@ paths:
       operationId: publishCatalogImport
       summary: Publish one validated batch as the current catalog
       description: |
-        Requires an active CATALOG_ADMIN. Publish compares the expected current
+        Requires active CHAIN_ADMIN or CATALOG_ADMIN. Publish compares the expected current
         version, validates explicit primary suppliers and atomically replaces the
         current version. Retired versions and historical KPH snapshots remain.
         A retry of the same batch with the same supplier mapping returns its
@@ -2519,7 +2521,7 @@ components:
 
     GlobalRole:
       type: string
-      enum: [CATALOG_ADMIN, CHAIN_ADMIN]
+      enum: [CATALOG_ADMIN, CHAIN_ADMIN, STORE_ADMIN]
 
     StoreRole:
       type: string

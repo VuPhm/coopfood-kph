@@ -83,7 +83,7 @@ class CatalogImportService {
         }
         if (!repository.hasCatalogAdmin(principal)) {
             throw problem(HttpStatus.FORBIDDEN, "CATALOG_ADMIN_REQUIRED",
-                    "An active CATALOG_ADMIN role is required.");
+                    "An active CHAIN_ADMIN or CATALOG_ADMIN role is required.");
         }
         return principal;
     }

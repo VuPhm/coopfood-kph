@@ -1,6 +1,6 @@
 import { ListLabel, type ListLabelTone } from "@coopfood-kph/ui";
 import { CalendarClock, CircleCheck, CircleMinus, Clock3, ShieldCheck, TriangleAlert, Upload, UserRoundCheck, UserRoundX, type LucideIcon } from "lucide-react";
-import type { CatalogImportBatch, LifecycleSchedule } from "./lifecycle-admin";
+import type { AdminGlobalRole, CatalogImportBatch, LifecycleSchedule } from "./lifecycle-admin";
 
 type Presentation = { label: string; tone: ListLabelTone; icon: LucideIcon };
 export function AdminListLabel({ category, presentation }: { category: string; presentation: Presentation }) {
@@ -11,8 +11,13 @@ export function userPresentation(active: boolean): Presentation {
   return active ? { label: "Đang hoạt động", tone: "success", icon: UserRoundCheck }
     : { label: "Đã vô hiệu hóa", tone: "neutral", icon: UserRoundX };
 }
-export function rolePresentation(role: "CHAIN_ADMIN" | "CATALOG_ADMIN"): Presentation {
-  return { label: role === "CHAIN_ADMIN" ? "Quản trị chuỗi" : "Quản trị catalog",
+const roleLabels: Record<AdminGlobalRole, string> = {
+  CHAIN_ADMIN: "Toàn quyền quản trị",
+  CATALOG_ADMIN: "Quản trị catalog",
+  STORE_ADMIN: "Hồ sơ cửa hàng",
+};
+export function rolePresentation(role: AdminGlobalRole): Presentation {
+  return { label: roleLabels[role],
     tone: role === "CHAIN_ADMIN" ? "process" : "info", icon: ShieldCheck };
 }
 export function schedulePresentation(status: LifecycleSchedule["status"], due: boolean): Presentation {

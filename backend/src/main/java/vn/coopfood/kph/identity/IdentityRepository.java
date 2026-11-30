@@ -145,6 +145,16 @@ class IdentityRepository {
                 """, userId));
     }
 
+    boolean canManageAllStoreProfiles(UUID userId) {
+        return Boolean.TRUE.equals(database.fetchValue("""
+                SELECT EXISTS (
+                    SELECT 1 FROM app_users u
+                    JOIN user_roles ur ON ur.user_id = u.id
+                    WHERE u.id = ? AND u.active AND ur.role IN ('CHAIN_ADMIN', 'STORE_ADMIN')
+                )
+                """, userId));
+    }
+
     List<AdminUserResponse> listAdminUsers() {
         Map<UUID, AdminUserBuilder> users = new LinkedHashMap<>();
         database.fetch("""

@@ -575,13 +575,13 @@ export interface paths {
         };
         /**
          * List stores in active management scope
-         * @description Chain administrators see the entire directory. Regional managers see stores in assigned active regions.
+         * @description Full-control and store profile administrators see the entire directory. Regional managers see stores in assigned active regions.
          */
         get: operations["listAdminStores"];
         put?: never;
         /**
          * Create an inactive store
-         * @description Requires CHAIN_ADMIN and an active region. Store code is immutable.
+         * @description Requires CHAIN_ADMIN or STORE_ADMIN and an active region. Store code is immutable.
          */
         post: operations["createAdminStore"];
         delete?: never;
@@ -605,7 +605,7 @@ export interface paths {
         head?: never;
         /**
          * Update a store profile
-         * @description Regional managers can rename stores in scope. Only CHAIN_ADMIN can move a store.
+         * @description CHAIN_ADMIN and STORE_ADMIN can rename any store. Regional managers can rename stores in scope. Only CHAIN_ADMIN can move a store.
          */
         patch: operations["updateAdminStore"];
         trace?: never;
@@ -621,7 +621,7 @@ export interface paths {
         put?: never;
         /**
          * Activate or reopen a store
-         * @description Requires active regional or chain scope, an active region and an active store manager.
+         * @description Requires active regional, full-control or store profile scope, an active region and an active store manager.
          */
         post: operations["activateAdminStore"];
         delete?: never;
@@ -637,7 +637,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List regions in active management scope */
+        /**
+         * List regions in active management scope
+         * @description CHAIN_ADMIN and STORE_ADMIN see the entire directory. Regional managers see assigned active regions.
+         */
         get: operations["listAdminRegions"];
         put?: never;
         post?: never;
@@ -1035,13 +1038,13 @@ export interface paths {
         };
         /**
          * List the latest immutable catalog staging batches
-         * @description Requires active CATALOG_ADMIN; CHAIN_ADMIN is not an implicit catalog role.
+         * @description Requires active CHAIN_ADMIN or CATALOG_ADMIN.
          */
         get: operations["listCatalogImports"];
         put?: never;
         /**
          * Validate and persist one UTF-8 catalog CSV as an immutable staging batch
-         * @description The exact required header is `NCC,Tên NCC,UPC,SKU,Tên sản phẩm`.
+         * @description Requires active CHAIN_ADMIN or CATALOG_ADMIN. The exact required header is `NCC,Tên NCC,UPC,SKU,Tên sản phẩm`.
          *     Identifier fields remain strings. Replaying the exact file bytes returns
          *     the existing batch with `replayed=true`; this endpoint never publishes.
          */
@@ -1059,7 +1062,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read one staging batch and all row-level validation results */
+        /**
+         * Read one staging batch and all row-level validation results
+         * @description Requires active CHAIN_ADMIN or CATALOG_ADMIN.
+         */
         get: operations["getCatalogImport"];
         put?: never;
         post?: never;
@@ -1078,7 +1084,7 @@ export interface paths {
         };
         /**
          * Preview full replacement of the current catalog
-         * @description Only an active CATALOG_ADMIN can preview a VALIDATED batch. Counts
+         * @description Requires active CHAIN_ADMIN or CATALOG_ADMIN to preview a VALIDATED batch. Counts
          *     describe the entire batch, independent of the C01 detail page.
          */
         get: operations["getCatalogPublishPreview"];
@@ -1101,7 +1107,7 @@ export interface paths {
         put?: never;
         /**
          * Publish one validated batch as the current catalog
-         * @description Requires an active CATALOG_ADMIN. Publish compares the expected current
+         * @description Requires active CHAIN_ADMIN or CATALOG_ADMIN. Publish compares the expected current
          *     version, validates explicit primary suppliers and atomically replaces the
          *     current version. Retired versions and historical KPH snapshots remain.
          *     A retry of the same batch with the same supplier mapping returns its
@@ -1151,7 +1157,7 @@ export interface components {
             stores: components["schemas"]["StoreContext"][];
         };
         /** @enum {string} */
-        GlobalRole: "CATALOG_ADMIN" | "CHAIN_ADMIN";
+        GlobalRole: "CATALOG_ADMIN" | "CHAIN_ADMIN" | "STORE_ADMIN";
         /** @enum {string} */
         StoreRole: "EMPLOYEE" | "STORE_MANAGER";
         StoreContext: {
