@@ -100,7 +100,11 @@ test("provisions accounts, stores and access without bypassing lifecycle guards"
   await row.getByRole("button", { name: "Kích hoạt", exact: true }).click();
   dialog = page.getByRole("dialog");
   await dialog.getByLabel("Lý do").fill(reason);
+  const activation = page.waitForResponse(response =>
+    new URL(response.url()).pathname === storePath + "/activate" && response.request().method() === "POST");
   await dialog.getByRole("button", { name: "Xác nhận kích hoạt" }).click();
+  const activated = await activation;
+  expect(activated.status(), await activated.text()).toBe(200);
   await expect(row).toContainText("Đang hoạt động");
   await row.getByRole("button", { name: "Sửa cửa hàng" }).click();
   dialog = page.getByRole("dialog");

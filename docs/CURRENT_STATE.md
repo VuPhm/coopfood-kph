@@ -1,5 +1,13 @@
 # Trạng thái hiện tại
 
+READY01 trên nhánh `store-app/ready01-ux-baseline` nối ADMIN04 `c4b8b80`.
+Candidate có lệnh local khởi tạo và khôi phục quản trị chuỗi theo P01, cùng
+luồng xuất bản catalog từ batch CSV hợp lệ trong Admin. Xuất bản yêu cầu
+chọn NCC chính cho SKU có nhiều NCC và xác nhận thay toàn bộ danh mục. Store
+tra catalog hiện hành, phiếu KPH đã lưu giữ snapshot. Chờ owner nghiệm thu
+nghiệp vụ và chốt bàn giao môi trường đích.
+[Spec và cách thử READY01](delivery/ready01-ux-baseline/spec.md).
+
 ADMIN04 trên nhánh `store-app/admin04-complete-administration` nối candidate
 FUNC01 `abc9e52`. Admin có tạo/sửa/kích hoạt cửa hàng, tạo/sửa/khóa/mở lại
 tài khoản, cấp lại mật khẩu tạm và quản lý quyền cửa hàng/vùng/toàn chuỗi.

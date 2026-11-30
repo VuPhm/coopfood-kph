@@ -11,7 +11,7 @@ import catalogUploadFixture from "../../../contracts/fixtures/api/catalog-import
 import sessionFixture from "../../../contracts/fixtures/api/session.json";
 import adminUsersFixture from "../../../contracts/fixtures/api/admin-users.json";
 import { App } from "./app";
-import type { LifecycleAdminGateway } from "./lifecycle-admin";
+import { AdminApiError, type CatalogImportBatch, type LifecycleAdminGateway } from "./lifecycle-admin";
 
 const session = {
   ...sessionFixture,
@@ -42,6 +42,8 @@ function gateway(overrides: Partial<LifecycleAdminGateway> = {}): LifecycleAdmin
     listCatalogImports: vi.fn().mockResolvedValue([]),
     getCatalogImport: vi.fn().mockRejectedValue(new Error("Không có batch catalog")),
     uploadCatalogImport: vi.fn().mockRejectedValue(new Error("Chưa cấu hình catalog")),
+    getCatalogPublishPreview: vi.fn().mockRejectedValue(new Error("Không có bản xem trước")),
+    publishCatalogImport: vi.fn(),
     listMembershipStores: vi.fn().mockResolvedValue([]),
     listAdminStores: vi.fn().mockResolvedValue([]),
     listAdminRegions: vi.fn().mockResolvedValue([]),
@@ -227,6 +229,7 @@ describe("Admin catalog staging workspace", () => {
     expect(await screen.findByRole("heading", { name: "Kiểm tra catalog CSV" })).toBeVisible();
     expect(await screen.findByText("catalog-conflict.csv")).toBeVisible();
     expect((await screen.findAllByText("UPC bị lặp trong cùng file."))[0]).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Xem trước xuất bản" })).not.toBeInTheDocument();
     // Scoped targets are probed for navigation because session lacks region assignments.
     expect(api.listSchedules).not.toHaveBeenCalled();
   });
@@ -270,6 +273,142 @@ describe("Admin catalog staging workspace", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Header catalog không hợp lệ.");
     expect(alert).toHaveFocus();
+  });
+});
+
+describe("Admin catalog publication", () => {
+  const batch = catalogUploadFixture.batch as CatalogImportBatch;
+  const preview = {
+    currentVersionId: "60000000-0000-4000-8000-000000000005", currentVersionNumber: 5,
+    skuCount: 2, barcodeCount: 3, supplierCount: 2, removedBarcodeCount: 4,
+    choices: [{ skuCode: "00019", productName: "Táo", suppliers: [
+      { code: "0007", name: "NCC A" }, { code: "0090", name: "NCC B" },
+    ] }],
+  };
+  const receipt = {
+    batchId: batch.id, catalogVersionId: "60000000-0000-4000-8000-000000000007",
+    versionNumber: 7, publishedAt: "2026-09-21T09:00:00Z", replayed: false,
+  };
+  const confirmCopy = "Tôi xác nhận dùng toàn bộ batch này làm danh mục hiện hành.";
+
+  function catalog(overrides: Partial<LifecycleAdminGateway>) {
+    return gateway({
+      getSession: vi.fn().mockResolvedValue(catalogSession),
+      listCatalogImports: vi.fn().mockResolvedValue([batch]),
+      getCatalogImport: vi.fn().mockResolvedValue({ ...catalogDetailFixture, batch }),
+      getCatalogPublishPreview: vi.fn().mockResolvedValue(preview),
+      ...overrides,
+    });
+  }
+
+  async function openPublish() {
+    fireEvent.click(await screen.findByRole("button", { name: "Xem trước xuất bản" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Xuất bản catalog" }));
+    await dialog.findByRole("combobox", { name: "NCC chính cho SKU 00019" });
+    return dialog;
+  }
+
+  it("publishes only after reviewing the replacement and supplying an explicit primary", async () => {
+    const list = vi.fn().mockResolvedValue([batch]);
+    const detail = vi.fn().mockResolvedValue({ ...catalogDetailFixture, batch });
+    const api = catalog({
+      listCatalogImports: list,
+      getCatalogImport: detail,
+      publishCatalogImport: vi.fn().mockImplementation(async () => {
+        const published = { ...batch, status: "PUBLISHED" };
+        list.mockResolvedValue([published]);
+        detail.mockResolvedValue({ ...catalogDetailFixture, batch: published });
+        return receipt;
+      }),
+    });
+    renderApp(api, "catalog");
+    const dialog = await openPublish();
+
+    expect(api.getCatalogPublishPreview).toHaveBeenCalledWith(batch.id, expect.any(AbortSignal));
+    expect(dialog.getByText("5", { exact: true })).toBeVisible();
+    expect(dialog.getByText("UPC hiện hành vắng trong batch")).toBeVisible();
+    expect(dialog.getByText("4", { exact: true })).toBeVisible();
+    const submit = dialog.getByRole("button", { name: "Xác nhận xuất bản" });
+    const confirmation = dialog.getByRole("checkbox", { name: confirmCopy });
+    fireEvent.change(dialog.getByRole("textbox", { name: "Lý do" }), { target: { value: "  Cập nhật tổng hợp  " } });
+    fireEvent.click(confirmation);
+    expect(submit).toBeDisabled();
+    fireEvent.change(dialog.getByRole("combobox", { name: "NCC chính cho SKU 00019" }), { target: { value: "0090" } });
+    expect(submit).toBeEnabled();
+    fireEvent.click(submit);
+
+    await waitFor(() => expect(api.publishCatalogImport).toHaveBeenCalledWith(batch.id, {
+      expectedCurrentVersionId: preview.currentVersionId,
+      primarySuppliers: [{ skuCode: "00019", supplierCode: "0090" }],
+      reason: "Cập nhật tổng hợp",
+    }));
+    expect(await screen.findByText("Đã xuất bản phiên bản 7.")).toBeVisible();
+    expect(screen.getAllByText("Đã xuất bản")).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: "Xem trước xuất bản" })).not.toBeInTheDocument();
+  });
+
+  it("requires reviewing the new current version and confirming again after a conflict", async () => {
+    const nextPreview = { ...preview, currentVersionId: "60000000-0000-4000-8000-000000000006", currentVersionNumber: 6 };
+    const api = catalog({
+      getCatalogPublishPreview: vi.fn().mockResolvedValueOnce(preview).mockResolvedValue(nextPreview),
+      publishCatalogImport: vi.fn().mockRejectedValueOnce(new AdminApiError("Danh mục hiện hành đã thay đổi.", 409, "CATALOG_CURRENT_CHANGED"))
+        .mockResolvedValue(receipt),
+    });
+    renderApp(api, "catalog");
+    const dialog = await openPublish();
+
+    const confirmation = dialog.getByRole("checkbox", { name: confirmCopy });
+    const submit = dialog.getByRole("button", { name: "Xác nhận xuất bản" });
+    fireEvent.change(dialog.getByRole("combobox", { name: "NCC chính cho SKU 00019" }), { target: { value: "0007" } });
+    fireEvent.change(dialog.getByRole("textbox", { name: "Lý do" }), { target: { value: "Cập nhật lần hai" } });
+    fireEvent.click(confirmation);
+    fireEvent.click(submit);
+
+    expect(await dialog.findByRole("alert")).toHaveTextContent("Danh mục hiện hành đã thay đổi.");
+    expect(submit).toBeDisabled();
+    fireEvent.click(dialog.getByRole("button", { name: "Tải lại bản xem trước" }));
+    expect(await dialog.findByText("6", { exact: true })).toBeVisible();
+    expect(dialog.getByRole("combobox", { name: "NCC chính cho SKU 00019" })).toHaveValue("0007");
+    expect(confirmation).not.toBeChecked();
+    expect(submit).toBeDisabled();
+    fireEvent.click(confirmation);
+    fireEvent.click(submit);
+
+    await waitFor(() => expect(api.publishCatalogImport).toHaveBeenLastCalledWith(batch.id, {
+      expectedCurrentVersionId: nextPreview.currentVersionId, primarySuppliers: [{ skuCode: "00019", supplierCode: "0007" }],
+      reason: "Cập nhật lần hai",
+    }));
+  });
+
+  it("keeps supplier choices across pages and opens another batch with a fresh form", async () => {
+    const otherBatch = { ...batch, id: "60000000-0000-4000-8000-000000000030", originalFilename: "other-catalog.csv" };
+    const choices = Array.from({ length: 11 }, (_, index) => ({
+      ...preview.choices[0]!, skuCode: `000${19 + index}`,
+    }));
+    const api = catalog({
+      listCatalogImports: vi.fn().mockResolvedValue([batch, otherBatch]),
+      getCatalogImport: vi.fn().mockImplementation(async id => ({ ...catalogDetailFixture, batch: id === batch.id ? batch : otherBatch })),
+      getCatalogPublishPreview: vi.fn().mockResolvedValue({ ...preview, choices }),
+    });
+    renderApp(api, "catalog");
+    const dialog = await openPublish();
+    const firstSupplier = { name: "NCC chính cho SKU 00019" };
+    fireEvent.change(dialog.getByRole("combobox", firstSupplier), { target: { value: "0090" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Trang sau" }));
+    expect(dialog.getAllByRole("combobox")).toHaveLength(1);
+    expect(dialog.getByRole("combobox", { name: "NCC chính cho SKU 00029" })).toHaveValue("");
+    fireEvent.click(dialog.getByRole("button", { name: "Trang trước" }));
+    expect(dialog.getByRole("combobox", firstSupplier)).toHaveValue("0090");
+
+    fireEvent.change(dialog.getByRole("textbox", { name: "Lý do" }), { target: { value: "Lý do dành cho batch trước" } });
+    fireEvent.click(dialog.getByRole("checkbox", { name: confirmCopy }));
+    fireEvent.click(dialog.getByRole("button", { name: "Hủy" }));
+    fireEvent.click(screen.getByRole("button", { name: /other-catalog\.csv/ }));
+    const next = await openPublish();
+    expect(api.getCatalogPublishPreview).toHaveBeenLastCalledWith(otherBatch.id, expect.any(AbortSignal));
+    expect(next.getByRole("combobox", firstSupplier)).toHaveValue("");
+    expect(next.getByRole("textbox", { name: "Lý do" })).toHaveValue("");
+    expect(next.getByRole("checkbox", { name: confirmCopy })).not.toBeChecked();
   });
 });
 

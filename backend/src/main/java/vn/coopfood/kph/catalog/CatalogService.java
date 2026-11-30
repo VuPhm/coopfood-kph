@@ -52,10 +52,14 @@ public class CatalogService {
     }
 
     private static void validateBarcode(String barcode) {
-        if (barcode == null || barcode.isEmpty() || barcode.length() > 128) {
+        if (!isValidBarcode(barcode)) {
             throw new ApiProblemException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR",
                     "Barcode must contain between 1 and 128 characters.");
         }
+    }
+
+    static boolean isValidBarcode(String barcode) {
+        return barcode != null && !barcode.isEmpty() && barcode.length() <= 128;
     }
 
     private static ApiProblemException catalogUnavailable() {

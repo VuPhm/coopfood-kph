@@ -13,6 +13,7 @@ import org.jooq.Record;
 import org.springframework.stereotype.Repository;
 
 import tools.jackson.databind.ObjectMapper;
+import vn.coopfood.kph.identity.SessionPrincipal;
 
 @Repository
 class CatalogImportRepository {
@@ -25,13 +26,15 @@ class CatalogImportRepository {
         this.objectMapper = objectMapper;
     }
 
-    boolean hasCatalogAdmin(UUID actorId) {
+    boolean hasCatalogAdmin(SessionPrincipal actor) {
         return Boolean.TRUE.equals(database.fetchValue("""
                 SELECT EXISTS (
-                    SELECT 1 FROM user_roles
-                    WHERE user_id = ? AND role = 'CATALOG_ADMIN'
+                    SELECT 1 FROM user_roles ur
+                    JOIN app_users u ON u.id = ur.user_id
+                    WHERE u.id = ? AND ur.role = 'CATALOG_ADMIN' AND u.active
+                      AND u.credential_version = ? AND NOT u.password_change_required
                 )
-                """, actorId));
+                """, actor.userId(), actor.credentialVersion()));
     }
 
     List<CatalogImportBatchResponse> listBatches() {
@@ -145,7 +148,7 @@ class CatalogImportRepository {
                 toInstant(row.get("created_at")));
     }
 
-    private static Instant toInstant(Object value) {
+    static Instant toInstant(Object value) {
         if (value instanceof Instant instant) return instant;
         if (value instanceof OffsetDateTime offsetDateTime) return offsetDateTime.toInstant();
         if (value instanceof Timestamp timestamp) return timestamp.toInstant();

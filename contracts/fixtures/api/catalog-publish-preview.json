@@ -1,0 +1,18 @@
+{
+  "currentVersionId": "53000000-0000-4000-8000-000000000001",
+  "currentVersionNumber": 1,
+  "skuCount": 1,
+  "barcodeCount": 2,
+  "supplierCount": 2,
+  "removedBarcodeCount": 1,
+  "choices": [
+    {
+      "skuCode": "000042",
+      "productName": "Cải thìa mẫu",
+      "suppliers": [
+        {"code": "000007", "name": "NCC mẫu 07"},
+        {"code": "000008", "name": "NCC mẫu 08"}
+      ]
+    }
+  ]
+}

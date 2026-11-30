@@ -1,6 +1,7 @@
 package vn.coopfood.kph.identity;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.net.CookieManager;
 import java.net.CookiePolicy;
@@ -9,6 +10,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -20,6 +22,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -55,6 +58,9 @@ class IdentityHttpIntegrationTest {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
 
     @BeforeEach
     void seedIdentity() {
@@ -226,13 +232,68 @@ class IdentityHttpIntegrationTest {
         assertThat(metadata).contains("credentialVersion").doesNotContain("password").doesNotContain(storedHash);
     }
 
+    @Test
+    void operatorsRestoreOnlyChainAdminHistoryAndInvalidatePreviousSessions() throws Exception {
+        AdminOperatorService operator = new AdminOperatorService(database, new PasswordPolicy(), passwordEncoder,
+                Clock.systemUTC());
+        String username = "operator.demo";
+        String initialPassword = "  Mật khẩu tạo thử 235  ";
+        String recoveredPassword = "  Mật khẩu phục hồi thử 768  ";
+        assertThatThrownBy(() -> operator.recover("manager.demo", recoveredPassword))
+                .isInstanceOfSatisfying(IdentityAdminException.class,
+                        problem -> assertThat(problem.code()).isEqualTo("ADMIN_RECOVERY_TARGET_NOT_FOUND"));
+
+        operator.bootstrap(" Operator.Demo ", "Tài khoản thử", initialPassword);
+        UUID target = database.fetchOne("SELECT id FROM app_users WHERE username = ?", username)
+                .get("id", UUID.class);
+        assertThat(database.fetchCount(database.selectFrom("store_memberships").where("user_id = ?", target)))
+                .isZero();
+        assertThatThrownBy(() -> operator.recover(username, recoveredPassword))
+                .isInstanceOfSatisfying(IdentityAdminException.class,
+                        problem -> assertThat(problem.code()).isEqualTo("ADMIN_RECOVERY_ACTIVE_ADMIN_EXISTS"));
+
+        CookieManager cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+        HttpClient previous = HttpClient.newBuilder().cookieHandler(cookies).build();
+        assertThat(login(previous, username, initialPassword).statusCode()).isEqualTo(200);
+        database.execute("UPDATE app_users SET active = FALSE WHERE id = ?", target);
+        database.execute("DELETE FROM user_roles WHERE user_id = ?", target);
+        assertThatThrownBy(() -> operator.bootstrap("other.demo", "Tài khoản thử", initialPassword))
+                .isInstanceOfSatisfying(IdentityAdminException.class,
+                        problem -> assertThat(problem.code()).isEqualTo("ADMIN_BOOTSTRAP_ALREADY_PERFORMED"));
+
+        operator.recover(username, recoveredPassword);
+        assertThat(previous.send(request("/api/v1/auth/session").GET().build(),
+                HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(401);
+        assertThat(login(HttpClient.newHttpClient(), username, initialPassword).statusCode()).isEqualTo(401);
+
+        HttpClient recovered = HttpClient.newBuilder()
+                .cookieHandler(new CookieManager(null, CookiePolicy.ACCEPT_ALL)).build();
+        HttpResponse<String> login = login(recovered, username, recoveredPassword);
+        assertThat(login.statusCode()).isEqualTo(200);
+        assertThat(objectMapper.readTree(login.body()).path("passwordChangeRequired").asBoolean()).isTrue();
+        assertThat(recovered.send(request("/api/v1/admin/users").GET().build(),
+                HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(403);
+
+        assertThat(database.fetch("SELECT role FROM user_roles WHERE user_id = ?", target)
+                .getValues("role", String.class)).containsExactly("CHAIN_ADMIN");
+        assertThat(database.fetch("""
+                SELECT action FROM audit_events WHERE target_id = ? AND actor_user_id IS NULL
+                AND metadata = jsonb_build_object('source', 'operator', 'role', 'CHAIN_ADMIN')
+                """, target).getValues("action", String.class))
+                .containsExactlyInAnyOrder("ADMIN_BOOTSTRAPPED", "ADMIN_RECOVERED");
+    }
+
     private HttpResponse<String> login(HttpClient client, String password) throws Exception {
+        return login(client, "manager.demo", password);
+    }
+
+    private HttpResponse<String> login(HttpClient client, String username, String password) throws Exception {
         return client.send(
                 request("/api/v1/auth/login")
                         .header("Content-Type", "application/json")
                         .POST(HttpRequest.BodyPublishers.ofString("""
-                                {"username":"manager.demo","password":"%s"}
-                                """.formatted(password)))
+                                {"username":"%s","password":"%s"}
+                                """.formatted(username, password)))
                         .build(),
                 HttpResponse.BodyHandlers.ofString());
     }

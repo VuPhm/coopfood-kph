@@ -77,11 +77,11 @@ class CatalogImportService {
         return new CatalogImportUploadResponse(repository.findBatch(batchId).orElseThrow(), false);
     }
 
-    private SessionPrincipal requireCatalogAdmin(Authentication authentication) {
+    SessionPrincipal requireCatalogAdmin(Authentication authentication) {
         if (authentication == null || !(authentication.getPrincipal() instanceof SessionPrincipal principal)) {
             throw problem(HttpStatus.UNAUTHORIZED, "AUTHENTICATION_REQUIRED", "Authentication is required.");
         }
-        if (!repository.hasCatalogAdmin(principal.userId())) {
+        if (!repository.hasCatalogAdmin(principal)) {
             throw problem(HttpStatus.FORBIDDEN, "CATALOG_ADMIN_REQUIRED",
                     "An active CATALOG_ADMIN role is required.");
         }

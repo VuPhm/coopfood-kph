@@ -16,7 +16,7 @@ import vn.coopfood.kph.foundation.web.ApiProblemException;
 final class CatalogCsvParser {
 
     private static final List<String> HEADER = List.of("NCC", "Tên NCC", "UPC", "SKU", "Tên sản phẩm");
-    private static final int MAX_ROWS = 50_000;
+    static final int MAX_ROWS = 50_000;
 
     ParsedBatch parse(byte[] bytes) {
         String content = decode(bytes);

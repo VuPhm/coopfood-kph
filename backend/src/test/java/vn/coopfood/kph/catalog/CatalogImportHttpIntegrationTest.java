@@ -10,7 +10,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import org.jooq.DSLContext;
 import org.junit.jupiter.api.BeforeEach;
@@ -51,6 +55,9 @@ class CatalogImportHttpIntegrationTest {
             .withPassword("kph_test");
 
     private MockMvc mockMvc;
+
+    @Autowired
+    private CatalogService catalogService;
 
     @Autowired
     private WebApplicationContext applicationContext;
@@ -153,6 +160,114 @@ class CatalogImportHttpIntegrationTest {
         mockMvc.perform(get("/api/v1/admin/catalog/imports").session(catalog.session()))
                 .andExpect(status().isForbidden());
         assertThat(database.fetchValue("SELECT count(*) FROM catalog_import_batches")).isEqualTo(1L);
+    }
+
+    @Test
+    void publishesOnlyExplicitPrimarySuppliersAndRetriesRetiredBatchesWithoutSwitchingCurrent() throws Exception {
+        Login editor = login("catalog.admin");
+        String first = stage(editor, """
+                0007,NCC thứ nhất,000001,000042,Hàng cùng SKU
+                0008,NCC thứ hai,000002,000042,Hàng cùng SKU
+                """);
+        JsonNode preview = preview(editor, first);
+        assertThat(preview.path("currentVersionId").isNull()).isTrue();
+        assertThat(preview.path("skuCount").asInt()).isEqualTo(1);
+        assertThat(preview.path("barcodeCount").asInt()).isEqualTo(2);
+        assertThat(preview.path("choices").get(0).path("skuCode").asText()).isEqualTo("000042");
+        assertThat(preview.path("choices").get(0).path("suppliers")).hasSize(2);
+
+        publish(editor, first, null, "[]").andExpect(status().isUnprocessableEntity());
+        assertThat(database.fetchValue("SELECT count(*) FROM catalog_versions")).isEqualTo(0L);
+        String selected = "[{\"skuCode\":\"000042\",\"supplierCode\":\"0008\"}]";
+        JsonNode published = json(publish(editor, first, null, selected)
+                .andExpect(status().isCreated()).andReturn());
+        String version = published.path("catalogVersionId").asText();
+        assertThat(published.path("replayed").asBoolean()).isFalse();
+        assertThat(catalogService.resolveCurrent("000001").orElseThrow().supplierCode()).isEqualTo("0008");
+        assertThat(catalogService.resolveCurrent("000002").orElseThrow().skuCode()).isEqualTo("000042");
+
+        String second = stage(editor, "0009,NCC mới,000001,000042,Tên hàng mới\n");
+        assertThat(preview(editor, second).path("removedBarcodeCount").asInt()).isEqualTo(1);
+        publish(editor, second, null, "[]").andExpect(status().isConflict());
+        publish(editor, second, version, "[]").andExpect(status().isCreated());
+        assertThat(catalogService.resolveCurrent("000002")).isEmpty();
+        assertThat(catalogService.resolveCurrent("000001").orElseThrow().productName()).isEqualTo("Tên hàng mới");
+        assertThat(database.fetchValue("SELECT product_name FROM products WHERE catalog_version_id = ?", UUID.fromString(version)))
+                .isEqualTo("Hàng cùng SKU");
+
+        JsonNode replay = json(publish(editor, first, null, selected).andExpect(status().isOk()).andReturn());
+        assertThat(replay.path("replayed").asBoolean()).isTrue();
+        assertThat(replay.path("catalogVersionId").asText()).isEqualTo(version);
+        publish(editor, first, null, selected.replace("0008", "0007")).andExpect(status().isConflict());
+        assertThat(catalogService.resolveCurrent("000001").orElseThrow().supplierCode()).isEqualTo("0009");
+        assertThat(database.fetchValue("SELECT count(*) FROM audit_events WHERE action = 'CATALOG_IMPORT_PUBLISHED'"))
+                .isEqualTo(2L);
+    }
+
+    @Test
+    void serializesSimultaneousPublicationFromAnEmptyCatalog() throws Exception {
+        Login firstEditor = login("catalog.admin");
+        Login secondEditor = login("catalog.admin");
+        String first = stage(firstEditor, "0007,NCC mẫu,000001,000042,Hàng thứ nhất\n");
+        String second = stage(secondEditor, "0007,NCC mẫu,000002,000043,Hàng thứ hai\n");
+
+        CyclicBarrier ready = new CyclicBarrier(2);
+        try (var requests = Executors.newVirtualThreadPerTaskExecutor()) {
+            var firstPublish = requests.submit(() -> {
+                ready.await(5, TimeUnit.SECONDS);
+                return publish(firstEditor, first, null, "[]").andReturn().getResponse().getStatus();
+            });
+            var secondPublish = requests.submit(() -> {
+                ready.await(5, TimeUnit.SECONDS);
+                return publish(secondEditor, second, null, "[]").andReturn().getResponse().getStatus();
+            });
+            assertThat(List.of(firstPublish.get(15, TimeUnit.SECONDS), secondPublish.get(15, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(201, 409);
+        }
+
+        assertThat(database.fetchValue("SELECT count(*) FROM catalog_versions WHERE is_current")).isEqualTo(1L);
+        assertThat(database.fetchValue("SELECT count(*) FROM audit_events WHERE action = 'CATALOG_IMPORT_PUBLISHED'"))
+                .isEqualTo(1L);
+    }
+
+    @Test
+    void publishRechecksCatalogRoleAndRequiresCsrf() throws Exception {
+        Login editor = login("catalog.admin");
+        Login chain = login("chain.admin");
+        String batch = stage(editor, "0007,NCC mẫu,000001,000042,Tên hàng\n");
+        mockMvc.perform(get("/api/v1/admin/catalog/imports/{id}/publish-preview", batch).session(chain.session()))
+                .andExpect(status().isForbidden());
+        publish(chain, batch, null, "[]").andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/admin/catalog/imports/{id}/publish", batch).session(editor.session())
+                .contentType(MediaType.APPLICATION_JSON).content(publicationBody(null, "[]")))
+                .andExpect(status().isForbidden());
+        database.execute("DELETE FROM user_roles WHERE user_id = ? AND role = 'CATALOG_ADMIN'", CATALOG_ID);
+        publish(editor, batch, null, "[]").andExpect(status().isForbidden());
+        assertThat(database.fetchValue("SELECT count(*) FROM catalog_versions")).isEqualTo(0L);
+    }
+
+    private String stage(Login login, String rows) throws Exception {
+        byte[] csv = ("NCC,Tên NCC,UPC,SKU,Tên sản phẩm\n" + rows).getBytes(StandardCharsets.UTF_8);
+        return json(upload(login, csv, "catalog-publish.csv").andExpect(status().isCreated()).andReturn())
+                .path("batch").path("id").asText();
+    }
+
+    private JsonNode preview(Login login, String batch) throws Exception {
+        return json(mockMvc.perform(get("/api/v1/admin/catalog/imports/{id}/publish-preview", batch)
+                .session(login.session())).andExpect(status().isOk()).andReturn());
+    }
+
+    private org.springframework.test.web.servlet.ResultActions publish(Login login, String batch,
+            String version, String choices) throws Exception {
+        return mockMvc.perform(post("/api/v1/admin/catalog/imports/{id}/publish", batch)
+                .session(login.session()).header("X-CSRF-TOKEN", login.csrfToken())
+                .contentType(MediaType.APPLICATION_JSON).content(publicationBody(version, choices)));
+    }
+
+    private String publicationBody(String version, String choices) {
+        return """
+                {"expectedCurrentVersionId":%s,"primarySuppliers":%s,"reason":"Fixture publication"}
+                """.formatted(objectMapper.writeValueAsString(version), choices);
     }
 
     private org.springframework.test.web.servlet.ResultActions upload(

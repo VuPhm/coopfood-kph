@@ -2176,6 +2176,87 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /api/v1/admin/catalog/imports/{batchId}/publish-preview:
+    get:
+      tags: [Admin catalog]
+      operationId: getCatalogPublishPreview
+      summary: Preview full replacement of the current catalog
+      description: |
+        Only an active CATALOG_ADMIN can preview a VALIDATED batch. Counts
+        describe the entire batch, independent of the C01 detail page.
+      parameters:
+        - $ref: '#/components/parameters/CatalogBatchIdPath'
+      responses:
+        '200':
+          description: Current version, replacement counts and ambiguous supplier choices.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogPublishPreview'
+              examples:
+                synthetic:
+                  externalValue: ../fixtures/api/catalog-publish-preview.json
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/v1/admin/catalog/imports/{batchId}/publish:
+    post:
+      tags: [Admin catalog]
+      operationId: publishCatalogImport
+      summary: Publish one validated batch as the current catalog
+      description: |
+        Requires an active CATALOG_ADMIN. Publish compares the expected current
+        version, validates explicit primary suppliers and atomically replaces the
+        current version. Retired versions and historical KPH snapshots remain.
+        A retry of the same batch with the same supplier mapping returns its
+        existing receipt, including after a later version becomes current.
+      parameters:
+        - $ref: '#/components/parameters/CatalogBatchIdPath'
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogPublishRequest'
+            examples:
+              synthetic:
+                externalValue: ../fixtures/api/catalog-publish-request.json
+      responses:
+        '200':
+          description: Existing receipt for the previously published batch.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogPublishReceipt'
+        '201':
+          description: The batch was published and is now current.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogPublishReceipt'
+              examples:
+                synthetic:
+                  externalValue: ../fixtures/api/catalog-publish-receipt.json
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
 components:
   securitySchemes:
     sessionCookie:
@@ -3192,6 +3273,93 @@ components:
           type: string
           minLength: 1
           maxLength: 500
+
+    CatalogPublishPreview:
+      type: object
+      additionalProperties: false
+      required: [currentVersionId, currentVersionNumber, skuCount, barcodeCount, supplierCount, removedBarcodeCount, choices]
+      properties:
+        currentVersionId:
+          type: [string, 'null']
+          format: uuid
+        currentVersionNumber:
+          type: [integer, 'null']
+          minimum: 1
+        skuCount:
+          type: integer
+          minimum: 1
+        barcodeCount:
+          type: integer
+          minimum: 1
+        supplierCount:
+          type: integer
+          minimum: 1
+        removedBarcodeCount:
+          type: integer
+          minimum: 0
+          description: The number of current active barcodes missing from the full replacement batch.
+        choices:
+          type: array
+          items:
+            $ref: '#/components/schemas/CatalogPrimarySupplierChoice'
+
+    CatalogPrimarySupplierChoice:
+      type: object
+      additionalProperties: false
+      required: [skuCode, productName, suppliers]
+      properties:
+        skuCode:
+          type: string
+          minLength: 1
+        productName:
+          type: string
+          minLength: 1
+        suppliers:
+          type: array
+          minItems: 2
+          items:
+            type: object
+            additionalProperties: false
+            required: [code, name]
+            properties:
+              code: { type: string, minLength: 1 }
+              name: { type: string, minLength: 1 }
+
+    CatalogPublishRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedCurrentVersionId, primarySuppliers, reason]
+      properties:
+        expectedCurrentVersionId:
+          type: [string, 'null']
+          format: uuid
+          description: Null only when the operator previewed a catalog with no current version.
+        primarySuppliers:
+          type: array
+          maxItems: 50000
+          description: Exactly one choice for each SKU with multiple suppliers in this batch.
+          items:
+            type: object
+            additionalProperties: false
+            required: [skuCode, supplierCode]
+            properties:
+              skuCode: { type: string, minLength: 1 }
+              supplierCode: { type: string, minLength: 1 }
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+
+    CatalogPublishReceipt:
+      type: object
+      additionalProperties: false
+      required: [batchId, catalogVersionId, versionNumber, publishedAt, replayed]
+      properties:
+        batchId: { type: string, format: uuid }
+        catalogVersionId: { type: string, format: uuid }
+        versionNumber: { type: integer, minimum: 1 }
+        publishedAt: { type: string, format: date-time }
+        replayed: { type: boolean }
 
     CatalogImportStatus:
       type: string

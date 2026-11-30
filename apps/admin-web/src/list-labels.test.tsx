@@ -11,7 +11,7 @@ describe("List label semantics", () => {
   it("keeps staging validation separate from publication and uses the row status from the API", () => {
     expect(batchPresentation("STAGED").tone).toBe("process");
     expect(batchPresentation("VALIDATED").tone).toBe("success");
-    expect(batchPresentation("PUBLISHED")).toMatchObject({ label: "Đã publish", tone: "info" });
+    expect(batchPresentation("PUBLISHED")).toMatchObject({ label: "Đã xuất bản", tone: "info" });
     expect(rowPresentation("ERROR").tone).toBe("danger");
     expect(rowPresentation("WARNING").tone).toBe("warning");
     expect(userPresentation(false).tone).toBe("neutral");

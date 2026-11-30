@@ -7,6 +7,9 @@ export type LifecycleTargetType = components["schemas"]["LifecycleTargetType"];
 export type CatalogImportBatch = components["schemas"]["CatalogImportBatch"];
 export type CatalogImportDetail = components["schemas"]["CatalogImportDetail"];
 export type CatalogImportUploadResponse = components["schemas"]["CatalogImportUploadResponse"];
+export type CatalogPublishPreview = components["schemas"]["CatalogPublishPreview"];
+export type CatalogPublishRequest = components["schemas"]["CatalogPublishRequest"];
+export type CatalogPublishReceipt = components["schemas"]["CatalogPublishReceipt"];
 export type AdminUser = components["schemas"]["AdminUser"];
 export type AdminStore = components["schemas"]["AdminStore"];
 export type AdminRegion = components["schemas"]["AdminRegion"];
@@ -60,6 +63,8 @@ export type LifecycleAdminGateway = {
   listCatalogImports(signal?: AbortSignal): Promise<CatalogImportBatch[]>;
   getCatalogImport(id: string, offset?: number, signal?: AbortSignal): Promise<CatalogImportDetail>;
   uploadCatalogImport(file: File): Promise<CatalogImportUploadResponse>;
+  getCatalogPublishPreview(batchId: string, signal?: AbortSignal): Promise<CatalogPublishPreview>;
+  publishCatalogImport(batchId: string, body: CatalogPublishRequest): Promise<CatalogPublishReceipt>;
   listMembershipStores(signal?: AbortSignal, includeInactive?: boolean): Promise<MembershipStore[]>;
   listStoreMemberships(storeId: string, signal?: AbortSignal): Promise<StoreMembership[]>;
   lookupMembershipUser(storeId: string, username: string): Promise<MembershipUser>;
@@ -207,6 +212,18 @@ export function createLifecycleAdminGateway(
     return response.data;
   }
 
+  async function getCatalogPublishPreview(batchId: string, signal?: AbortSignal) {
+    return read(await client.GET("/api/v1/admin/catalog/imports/{batchId}/publish-preview", {
+      params: { path: { batchId } }, ...(signal ? { signal } : {}),
+    }), "Không thể tải bản xem trước xuất bản.");
+  }
+
+  async function publishCatalogImport(batchId: string, body: CatalogPublishRequest) {
+    return read(await client.POST("/api/v1/admin/catalog/imports/{batchId}/publish", {
+      params: { path: { batchId }, header: csrf() }, body,
+    }), "Chưa thể xác nhận kết quả xuất bản catalog.");
+  }
+
   async function listMembershipStores(signal?: AbortSignal, includeInactive = false) {
     const response = await client.GET("/api/v1/admin/membership-stores", {
       params: { query: { includeInactive } }, ...(signal ? { signal } : {}),
@@ -340,6 +357,7 @@ export function createLifecycleAdminGateway(
     getSession, login, logout, changePassword,
     listTargets, listSchedules, createSchedule, reschedule, cancel, execute,
     listCatalogImports, getCatalogImport, uploadCatalogImport,
+    getCatalogPublishPreview, publishCatalogImport,
     listUsers, deactivateUser, listChainKphRecords,
     listAdminStores, listAdminRegions, createAdminStore, updateAdminStore, activateAdminStore,
     createAdminUser, updateAdminUser, reactivateAdminUser, resetAdminUserPassword,
@@ -391,6 +409,11 @@ function apiError(
     CATALOG_HEADER_INVALID: "Header phải đúng thứ tự: NCC, Tên NCC, UPC, SKU, Tên sản phẩm.",
     CATALOG_CSV_MALFORMED: "Cấu trúc CSV không hợp lệ. Hãy kiểm tra dấu phẩy và dấu ngoặc kép.",
     CATALOG_ROW_LIMIT_EXCEEDED: "File catalog không được vượt quá 50.000 dòng dữ liệu.",
+    CATALOG_CURRENT_CHANGED: "Danh mục hiện hành đã thay đổi. Hãy tải lại bản xem trước.",
+    CATALOG_IMPORT_NOT_VALIDATED: "Batch này đã đổi trạng thái. Hãy tải lại bản xem trước.",
+    CATALOG_PUBLISH_MAPPING_CHANGED: "Dữ liệu NCC đã thay đổi. Hãy tải lại bản xem trước.",
+    CATALOG_PUBLISH_SELECTION_INVALID: "Hãy chọn đúng một NCC chính cho mỗi SKU có nhiều NCC.",
+    CATALOG_PUBLISH_REASON_INVALID: "Hãy nhập lý do từ 1 đến 500 ký tự.",
     CHAIN_ADMIN_REQUIRED: "Bạn cần quyền quản trị chuỗi đang hoạt động.",
     ADMIN_USER_NOT_FOUND: "Không tìm thấy tài khoản này. Hãy tải lại danh sách.",
     ADMIN_USER_ALREADY_INACTIVE: "Tài khoản này đã bị vô hiệu hóa.",

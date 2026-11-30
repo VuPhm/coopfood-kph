@@ -59,6 +59,9 @@
     {"resource":"api/lifecycle-schedules.json","tracePrefix":"ID-LIFECYCLE-"},
     {"resource":"api/catalog-imports.json","tracePrefix":"CATALOG-C01-"},
     {"resource":"api/catalog-import-detail.json","tracePrefix":"CATALOG-C01-"},
-    {"resource":"api/catalog-import-upload.json","tracePrefix":"CATALOG-C01-"}
+    {"resource":"api/catalog-import-upload.json","tracePrefix":"CATALOG-C01-"},
+    {"resource":"api/catalog-publish-preview.json","tracePrefix":"CATALOG-C02-"},
+    {"resource":"api/catalog-publish-request.json","tracePrefix":"CATALOG-C02-"},
+    {"resource":"api/catalog-publish-receipt.json","tracePrefix":"CATALOG-C02-"}
   ]
 }

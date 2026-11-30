@@ -1069,6 +1069,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/catalog/imports/{batchId}/publish-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview full replacement of the current catalog
+         * @description Only an active CATALOG_ADMIN can preview a VALIDATED batch. Counts
+         *     describe the entire batch, independent of the C01 detail page.
+         */
+        get: operations["getCatalogPublishPreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/catalog/imports/{batchId}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish one validated batch as the current catalog
+         * @description Requires an active CATALOG_ADMIN. Publish compares the expected current
+         *     version, validates explicit primary suppliers and atomically replaces the
+         *     current version. Retired versions and historical KPH snapshots remain.
+         *     A retry of the same batch with the same supplier mapping returns its
+         *     existing receipt, including after a later version becomes current.
+         */
+        post: operations["publishCatalogImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1474,6 +1519,48 @@ export interface components {
         };
         LifecycleReasonRequest: {
             reason: string;
+        };
+        CatalogPublishPreview: {
+            /** Format: uuid */
+            currentVersionId: string | null;
+            currentVersionNumber: number | null;
+            skuCount: number;
+            barcodeCount: number;
+            supplierCount: number;
+            /** @description The number of current active barcodes missing from the full replacement batch. */
+            removedBarcodeCount: number;
+            choices: components["schemas"]["CatalogPrimarySupplierChoice"][];
+        };
+        CatalogPrimarySupplierChoice: {
+            skuCode: string;
+            productName: string;
+            suppliers: {
+                code: string;
+                name: string;
+            }[];
+        };
+        CatalogPublishRequest: {
+            /**
+             * Format: uuid
+             * @description Null only when the operator previewed a catalog with no current version.
+             */
+            expectedCurrentVersionId: string | null;
+            /** @description Exactly one choice for each SKU with multiple suppliers in this batch. */
+            primarySuppliers: {
+                skuCode: string;
+                supplierCode: string;
+            }[];
+            reason: string;
+        };
+        CatalogPublishReceipt: {
+            /** Format: uuid */
+            batchId: string;
+            /** Format: uuid */
+            catalogVersionId: string;
+            versionNumber: number;
+            /** Format: date-time */
+            publishedAt: string;
+            replayed: boolean;
         };
         /** @enum {string} */
         CatalogImportStatus: "STAGED" | "VALIDATED" | "PUBLISHED" | "REJECTED";
@@ -3693,6 +3780,75 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    getCatalogPublishPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batchId: components["parameters"]["CatalogBatchIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current version, replacement counts and ambiguous supplier choices. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogPublishPreview"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    publishCatalogImport: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                batchId: components["parameters"]["CatalogBatchIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogPublishRequest"];
+            };
+        };
+        responses: {
+            /** @description Existing receipt for the previously published batch. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogPublishReceipt"];
+                };
+            };
+            /** @description The batch was published and is now current. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogPublishReceipt"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
         };
     };
 }

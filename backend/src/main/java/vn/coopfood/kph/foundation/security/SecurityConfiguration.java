@@ -1,7 +1,6 @@
 package vn.coopfood.kph.foundation.security;
 
 import java.io.IOException;
-import java.util.Map;
 
 import tools.jackson.databind.ObjectMapper;
 
@@ -18,11 +17,7 @@ import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.authorization.AuthorizationManager;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.security.crypto.password.DelegatingPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.crypto.password.Pbkdf2PasswordEncoder;
-import org.springframework.security.crypto.password.Pbkdf2PasswordEncoder.SecretKeyFactoryAlgorithm;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
@@ -37,6 +32,7 @@ import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
 
+import vn.coopfood.kph.identity.IdentityPasswordEncoder;
 import vn.coopfood.kph.identity.IdentityService;
 import vn.coopfood.kph.identity.PrincipalRefreshFilter;
 import vn.coopfood.kph.identity.SessionPrincipal;
@@ -46,13 +42,7 @@ public class SecurityConfiguration {
 
     @Bean
     PasswordEncoder passwordEncoder() {
-        BCryptPasswordEncoder bcrypt = new BCryptPasswordEncoder();
-        Pbkdf2PasswordEncoder pbkdf2 = new Pbkdf2PasswordEncoder(
-                "", 16, 600_000, SecretKeyFactoryAlgorithm.PBKDF2WithHmacSHA256);
-        DelegatingPasswordEncoder encoder = new DelegatingPasswordEncoder(
-                "pbkdf2", Map.of("pbkdf2", pbkdf2, "bcrypt", bcrypt));
-        encoder.setDefaultPasswordEncoderForMatches(bcrypt);
-        return encoder;
+        return IdentityPasswordEncoder.create();
     }
 
     @Bean

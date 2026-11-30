@@ -65,6 +65,9 @@ const apiFixtureSchemas = new Map([
   ["api/catalog-imports.json", "CatalogImportBatch"],
   ["api/catalog-import-detail.json", "CatalogImportDetail"],
   ["api/catalog-import-upload.json", "CatalogImportUploadResponse"],
+  ["api/catalog-publish-preview.json", "CatalogPublishPreview"],
+  ["api/catalog-publish-request.json", "CatalogPublishRequest"],
+  ["api/catalog-publish-receipt.json", "CatalogPublishReceipt"],
 ]);
 
 const acceptedKphPolicies = {

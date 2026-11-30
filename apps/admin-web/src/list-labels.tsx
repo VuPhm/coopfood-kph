@@ -24,7 +24,7 @@ export function schedulePresentation(status: LifecycleSchedule["status"], due: b
 export function batchPresentation(status: CatalogImportBatch["status"]): Presentation {
   if (status === "VALIDATED") return { label: "Hợp lệ", tone: "success", icon: CircleCheck };
   if (status === "REJECTED") return { label: "Có lỗi", tone: "danger", icon: TriangleAlert };
-  if (status === "PUBLISHED") return { label: "Đã publish", tone: "info", icon: Upload };
+  if (status === "PUBLISHED") return { label: "Đã xuất bản", tone: "info", icon: Upload };
   return { label: "Đang xử lý", tone: "process", icon: Clock3 };
 }
 export function rowPresentation(status: "VALID" | "WARNING" | "ERROR"): Presentation {

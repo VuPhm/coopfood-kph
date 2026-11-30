@@ -4,18 +4,25 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, FileSearch, ListChecks, RefreshCw, Upload } from "lucide-react";
 import { type ChangeEvent, type FormEvent, useEffect, useRef, useState } from "react";
 
-import type { AdminSession, CatalogImportBatch, LifecycleAdminGateway } from "./lifecycle-admin";
+import { CatalogPublishDialog } from "./catalog-publish-dialog";
+import type { AdminSession, CatalogImportBatch, CatalogImportDetail, CatalogPublishReceipt, LifecycleAdminGateway } from "./lifecycle-admin";
 
 const catalogKeys = {
   imports: ["catalog-imports"] as const,
   detail: ["catalog-import"] as const,
 };
 
-export function CatalogWorkspace({ gateway, session, onError }: {
+type CatalogWorkspaceProps = {
   gateway: LifecycleAdminGateway;
   session: AdminSession;
   onError(error: unknown): void;
-}) {
+};
+
+export function CatalogWorkspace(props: CatalogWorkspaceProps) {
+  return <ActorCatalogWorkspace key={props.session.user.id} {...props} />;
+}
+
+function ActorCatalogWorkspace({ gateway, session, onError }: CatalogWorkspaceProps) {
   const queryClient = useQueryClient();
   const fileInput = useRef<HTMLInputElement>(null);
   const errorSummary = useRef<HTMLDivElement>(null);
@@ -23,14 +30,17 @@ export function CatalogWorkspace({ gateway, session, onError }: {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [offset, setOffset] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
+  const [publishBatchId, setPublishBatchId] = useState<string | null>(null);
+  const importListKey = [...catalogKeys.imports, session.user.id] as const;
+  const importDetailsKey = [...catalogKeys.detail, session.user.id] as const;
   const imports = useQuery({
-    queryKey: [...catalogKeys.imports, session.user.id],
+    queryKey: importListKey,
     queryFn: ({ signal }) => gateway.listCatalogImports(signal),
     retry: false,
   });
   const selected = selectedId ?? imports.data?.[0]?.id ?? null;
   const detail = useQuery({
-    queryKey: [...catalogKeys.detail, session.user.id, selected, offset],
+    queryKey: [...importDetailsKey, selected, offset],
     queryFn: ({ signal }) => gateway.getCatalogImport(selected!, offset, signal),
     enabled: Boolean(selected),
     retry: false,
@@ -52,8 +62,8 @@ export function CatalogWorkspace({ gateway, session, onError }: {
       setOffset(0);
       setFile(null);
       if (fileInput.current) fileInput.current.value = "";
-      await queryClient.invalidateQueries({ queryKey: catalogKeys.imports });
-      await queryClient.invalidateQueries({ queryKey: catalogKeys.detail });
+      await queryClient.invalidateQueries({ queryKey: importListKey });
+      await queryClient.invalidateQueries({ queryKey: importDetailsKey });
     },
   });
 
@@ -77,6 +87,23 @@ export function CatalogWorkspace({ gateway, session, onError }: {
     upload.reset();
   }
 
+  function reloadBatch(batchId: string) {
+    void queryClient.invalidateQueries({ queryKey: importListKey });
+    void queryClient.invalidateQueries({ queryKey: [...importDetailsKey, batchId] });
+  }
+
+  function markPublished(receipt: CatalogPublishReceipt) {
+    const { batchId, versionNumber, replayed } = receipt;
+    queryClient.setQueryData<CatalogImportBatch[]>(importListKey, batches => batches?.map(batch =>
+      batch.id === batchId ? { ...batch, status: "PUBLISHED" } : batch));
+    queryClient.setQueriesData<CatalogImportDetail>({ queryKey: [...importDetailsKey, batchId] }, batchDetail =>
+      batchDetail && { ...batchDetail, batch: { ...batchDetail.batch, status: "PUBLISHED" } });
+    setNotice(replayed ? `Batch đã được xuất bản ở phiên bản ${versionNumber}.` : `Đã xuất bản phiên bản ${versionNumber}.`);
+    setPublishBatchId(null);
+    reloadBatch(batchId);
+  }
+
+  const validatedBatch = detail.isSuccess && detail.data.batch.status === "VALIDATED" ? detail.data.batch : null;
   const loadError = imports.error instanceof Error ? imports.error.message : detail.error instanceof Error ? detail.error.message : null;
   return <div className="admin-workspace admin-business-workspace">
     <div className="admin-workspace-grid">
@@ -100,15 +127,22 @@ export function CatalogWorkspace({ gateway, session, onError }: {
         {loadError ? <p className="mt-4 rounded-xl bg-danger-soft px-3 py-3 text-sm font-semibold text-danger" role="alert">{loadError}</p> : null}
         {imports.isPending ? <p className="mt-6 text-sm text-ink-muted" role="status">Đang tải lịch sử…</p> : null}
         {!imports.isPending && imports.data?.length === 0 ? <div className="mt-6 rounded-2xl border border-dashed border-border bg-surface-muted p-8 text-center"><ListChecks className="mx-auto text-brand" aria-hidden="true" /><p className="mt-3 font-black">Chưa có batch catalog</p><p className="mt-1 text-sm text-ink-muted">Chọn file CSV để tạo kết quả kiểm tra đầu tiên.</p></div> : null}
-        <div className="mt-6 grid gap-3 sm:grid-cols-2">{imports.data?.map((batch) => <BatchButton key={batch.id} batch={batch} selected={batch.id === selected} onClick={() => { setSelectedId(batch.id); setOffset(0); }} />)}</div>
+        <div className="mt-6 grid gap-3 sm:grid-cols-2">{imports.data?.map((batch) => <BatchButton key={batch.id} batch={batch} selected={batch.id === selected} onClick={() => { setSelectedId(batch.id); setOffset(0); setPublishBatchId(null); }} />)}</div>
 
         {detail.data ? <div className="mt-8 border-t border-line pt-6">
           <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-black uppercase tracking-[.14em] text-brand">Batch {shortId(detail.data.batch.id)}</p><h3 className="mt-1 break-all text-xl font-black">{detail.data.batch.originalFilename}</h3><p className="mt-2 text-sm text-ink-muted">{detail.data.batch.validRowCount} hợp lệ · {detail.data.batch.errorRowCount} lỗi · {formatDateTime(detail.data.batch.createdAt)}</p></div><StatusTag status={detail.data.batch.status} /></div>
+          {validatedBatch ? <Button className="mt-4" variant="secondary" onClick={() => { setNotice(null); setPublishBatchId(validatedBatch.id); }}>Xem trước xuất bản</Button> : null}
           <RowsTable rows={detail.data.rows} />
           {detail.data.rowTotal > detail.data.rowLimit ? <nav className="mt-4 flex items-center justify-between gap-3" aria-label="Phân trang dòng catalog"><Button variant="secondary" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - detail.data!.rowLimit))}>Trang trước</Button><span className="text-sm font-semibold text-ink-muted">{offset + 1}–{Math.min(offset + detail.data.rowLimit, detail.data.rowTotal)} / {detail.data.rowTotal}</span><Button variant="secondary" disabled={offset + detail.data.rowLimit >= detail.data.rowTotal} onClick={() => setOffset(offset + detail.data!.rowLimit)}>Trang sau</Button></nav> : null}
         </div> : selected && detail.isPending ? <p className="mt-8 text-sm text-ink-muted" role="status">Đang tải chi tiết batch…</p> : null}
       </section>
     </div>
+    {validatedBatch && publishBatchId === validatedBatch.id ? <CatalogPublishDialog key={validatedBatch.id}
+      actorId={session.user.id} batch={validatedBatch} gateway={gateway} onError={onError} onPublished={markPublished}
+      onClose={refreshBatch => {
+        setPublishBatchId(null);
+        if (refreshBatch) reloadBatch(validatedBatch.id);
+      }} /> : null}
   </div>;
 }
 
