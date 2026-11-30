@@ -1,5 +1,9 @@
 # Trạng thái hiện tại
 
+SHIP01 chốt UX01 `1636386` làm mốc bàn giao vào `main`. Store PWA và Admin Web
+dùng cùng backend ADMIN05 và schema V15. Kiểm kỹ thuật dùng dữ liệu tổng hợp.
+[Hồ sơ nghiệm thu và bàn giao](delivery/ship01-ux01-handoff.md).
+
 UX01 trên nhánh `store-app/ux01-delivery` dùng ADMIN05 `94eda30` làm baseline.
 Store ưu tiên việc đầu ca theo vai, đưa HSD và lượng còn theo dõi lên đầu
 chi tiết lô DATE. Admin Tổng quan mở các tác vụ qua API theo quyền và hiển

@@ -1,15 +1,18 @@
 # Công việc kế tiếp
 
-[UX01, spec và cách thử](delivery/ux01-delivery/spec.md) dùng
-[ADMIN05](delivery/admin05-delegated-roles/spec.md) làm mốc. Hai ứng dụng
-dùng cùng backend ADMIN05 trên fixture tổng hợp.
+[SHIP01, nghiệm thu và bàn giao](delivery/ship01-ux01-handoff.md) chốt UX01
+`1636386` làm mốc `main`.
 
-1. Owner thử UX01. Trên Store, xác định lô cùng tên bằng HSD và lượng còn
-   theo dõi, mở rồi quay về. Trên Admin, dùng Tổng quan vào tác vụ theo vai
-   và xem màn quyền hiện có. Ghi điểm phải đoán hoặc mất ngữ cảnh.
-2. Kiểm cùng revision trên Alpha/Delta/Beta khi có môi trường. Thử camera,
-   quyền OS, bàn phím, safe area và gián đoạn bản nháp trên iPhone. Mở workbook
-   KPH bằng Excel thực. Bổ sung các nhánh quyền khi owner chốt.
-3. Chốt môi trường đích và quy trình restore PostgreSQL cùng ảnh private,
-   profile/storage/retention, quyền thực thi khôi phục quản trị và xác nhận
-   quy tắc thay toàn bộ catalog. Pages cutover là bước triển khai riêng.
+1. **Tối ưu UI/UX.** Mở vòng tiếp theo từ `main`, ưu tiên các điểm người dùng
+   phải đoán, thao tác lại hoặc mất ngữ cảnh trên Store PWA và Admin Web.
+   Trên iPhone thật, thử camera, quyền OS, bàn phím, safe area và tiếp tục
+   bản nháp. Mở file KPH bằng Microsoft Excel để xem bố cục và bản in.
+2. **Demo gần production trước thí điểm.** Sau khi chốt vòng UI/UX, dựng
+   môi trường demo riêng theo cấu hình dự kiến dùng, với tài khoản và dữ liệu
+   tổng hợp. Chốt profile, TLS, nơi lưu và giữ ảnh private, người thực thi
+   khôi phục quản trị, và cách sao lưu/khôi phục PostgreSQL cùng ảnh. Thử
+   cùng revision các luồng Store và Admin, xác nhận quy tắc thay toàn bộ
+   catalog và diễn tập quay lại trước khi mở thí điểm.
+3. **Thí điểm.** Chọn phạm vi cửa hàng, tài khoản và tiêu chí dừng/thu hồi
+   sau khi nghiệm thu demo. Áp dụng Alpha/Delta/Beta theo môi trường được
+   chốt. Pages cutover là quyết định triển khai riêng.

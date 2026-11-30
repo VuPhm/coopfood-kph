@@ -1,10 +1,10 @@
 # Co.op Food Store Operations App
 
-Repository đang tiến hóa từ KPH online thành Store Operations App mobile-first
-theo [Store App baseline](docs/STORE_APP_BASELINE.md). KPH là capability hiện có;
-Round 1 thiết kế UI/UX/Brand DNA và chưa triển khai app shell mới. Business
-contract và bằng chứng hiện hành được dẫn từ
-[contract index](docs/product/STORE_APP_CONTRACTS.md).
+Co.op Food Store Operations App gồm Store PWA mobile-first và Admin Web.
+Mốc UX01 dùng backend chung cho KPH, DATE, thông báo, báo cáo kỳ, quản trị
+cửa hàng, tài khoản, quyền và catalog.
+[Xem hồ sơ bàn giao](docs/delivery/ship01-ux01-handoff.md) ·
+[Hợp đồng nghiệp vụ](docs/product/STORE_APP_CONTRACTS.md).
 
 ## Thành phần
 

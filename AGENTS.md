@@ -1,8 +1,8 @@
 # Hướng dẫn cho coding agent
 
 Áp dụng cho toàn bộ repository Co.op Food Store Operations App. Round 0 khóa
-baseline; R2-01 shell spine đã được chấp nhận, UI Fresh đã tích hợp qua FRESH01.
-KPH Fresh đã có candidate online đến KPHON04; DATE/report vẫn chưa nối backend.
+baseline lịch sử. UX01 bàn giao Store và Admin cùng backend online cho KPH,
+DATE, thông báo, báo cáo kỳ và nghiệp vụ quản trị đã nêu trong contract.
 Trạng thái hiện hành nằm ở `docs/CURRENT_STATE.md`, thứ tự công việc ở `docs/NEXT.md`.
 
 ## Đọc theo phạm vi
